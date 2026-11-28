@@ -1,0 +1,7 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="corepulse-os.vcxproj" Id="4169fb41-4816-4836-bc84-316c9b9e582c" />
+</Solution>
