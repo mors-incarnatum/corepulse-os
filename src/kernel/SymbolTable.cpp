@@ -1,4 +1,4 @@
-#include "SymbolTable.h"
+#include "kernel/SymbolTable.h"
 #include <algorithm>
 
 void SymbolTable::setVariable(const std::string& name, int value) {

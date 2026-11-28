@@ -1,38 +1,52 @@
-#include "GUIApplication.h"
-#include "UIConfig.h"
-#include "UIManager.h"
-#include "BIOSBootWindow.h"
-#include "Desktop.h"
-#include "Taskbar.h"
-#include "StartMenu.h"
-#include "SearchWindow.h"
-#include "TerminalWindow.h"
-#include "TaskManagerUI.h"
-#include "ProcessWindow.h"
-#include "MemoryExplorerWindow.h"
-#include "ConfigWindow.h"
-#include "../controller/OSKernelController.h"
-#include "../imgui.h"
-#include "../imgui_impl_glfw.h"
-#include "../imgui_impl_opengl3.h"
+#include "ui/GUIApplication.h"
+#include "common/PathResolver.h"
+#include "ui/BIOSBootWindow.h"
+#include "ui/ConfigWindow.h"
+#include "ui/Desktop.h"
+#include "ui/MemoryExplorerWindow.h"
+#include "ui/ProcessWindow.h"
+#include "ui/SearchWindow.h"
+#include "ui/StartMenu.h"
+#include "ui/TaskManagerUI.h"
+#include "ui/Taskbar.h"
+#include "ui/TerminalWindow.h"
+
+#include <imgui.h>
+#include <imgui_impl_glfw.h>
+#include <imgui_impl_opengl3.h>
+#include <algorithm>
 #include <iostream>
+
+GUIApplication::GUIApplication(const char* configPath)
+    : controller_(configPath ? configPath : "config.txt"),
+      uiManager_(controller_) {
+}
 
 GUIApplication::~GUIApplication() {
     shutdown();
 }
 
-static void windowCloseCallback(GLFWwindow* window) {
+void GUIApplication::windowCloseCallback(GLFWwindow* window) {
     glfwSetWindowShouldClose(window, GLFW_FALSE);
-    auto bios = UIManager::getInstance().getWindow("bios");
+    auto* app = static_cast<GUIApplication*>(glfwGetWindowUserPointer(window));
+    if (app) {
+        app->handleCloseRequested();
+    }
+}
+
+void GUIApplication::handleCloseRequested() {
+    auto bios = uiManager_.getWindow("bios");
     if (bios && bios->isShown()) {
-        UIManager::getInstance().exitApplication();
+        uiManager_.exitApplication();
     } else {
-        UIManager::getInstance().requestShutdownConfirmation();
+        uiManager_.requestShutdownConfirmation();
     }
 }
 
 bool GUIApplication::initialize(const char* configPath) {
-    OSKernelController::getInstance().setConfigPath(configPath ? configPath : "config.txt");
+    if (configPath != nullptr && configPath[0] != '\0') {
+        controller_.setConfigPath(configPath);
+    }
 
     if (!glfwInit()) {
         std::cerr << "Failed to initialize GLFW\n";
@@ -51,83 +65,89 @@ bool GUIApplication::initialize(const char* configPath) {
 
     glfwMakeContextCurrent(window_);
     glfwSwapInterval(1);
+    glfwSetWindowUserPointer(window_, this);
     glfwSetWindowCloseCallback(window_, windowCloseCallback);
 
-    UIConfig::initialize(window_);
+    float xscale = 1.0f, yscale = 1.0f;
+    glfwGetWindowContentScale(window_, &xscale, &yscale);
+    const float dpiScale = std::clamp(std::max(xscale, yscale), 1.0f, 1.5f);
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    iniFilePath_ = PathResolver::resolveRootFile("imgui.ini");
+    io.IniFilename = iniFilePath_.c_str();
 
     ImGui::StyleColorsDark();
     ImGuiStyle& style = ImGui::GetStyle();
-    style.WindowRounding = 6.0f;
-    style.FrameRounding = 4.0f;
-    style.PopupRounding = 6.0f;
+    style.WindowRounding    = 6.0f;
+    style.FrameRounding     = 4.0f;
+    style.PopupRounding     = 6.0f;
     style.ScrollbarRounding = 4.0f;
-    style.GrabRounding = 4.0f;
-    style.TabRounding = 4.0f;
-    style.WindowBorderSize = 1.0f;
-    style.FrameBorderSize = 0.0f;
+    style.GrabRounding      = 4.0f;
+    style.TabRounding       = 4.0f;
+    style.WindowBorderSize  = 1.0f;
+    style.FrameBorderSize   = 0.0f;
 
-    if (UIConfig::getScaleFactor() > 1.0f) {
-        style.ScaleAllSizes(UIConfig::getScaleFactor());
-        io.FontGlobalScale = UIConfig::getScaleFactor();
+    if (dpiScale > 1.0f) {
+        style.ScaleAllSizes(dpiScale);
+        io.FontGlobalScale = dpiScale;
     }
 
     ImGui_ImplGlfw_InitForOpenGL(window_, true);
     ImGui_ImplOpenGL3_Init("#version 130");
 
-    UIManager::getInstance().initialize();
+    uiManager_.initialize(dpiScale);
 
-    auto biosWin = std::make_shared<BIOSBootWindow>();
-    auto desktopWin = std::make_shared<Desktop>();
-    auto taskbarWin = std::make_shared<Taskbar>();
-    auto startMenuWin = std::make_shared<StartMenu>();
-    auto searchWin = std::make_shared<SearchWindow>();
-    auto terminalWin = std::make_shared<TerminalWindow>();
-    auto taskManagerWin = std::make_shared<TaskManagerUI>();
-    auto processWin = std::make_shared<ProcessWindow>();
-    auto memoryExplorerWin = std::make_shared<MemoryExplorerWindow>();
-    auto configWin = std::make_shared<ConfigWindow>();
+    auto biosWin           = std::make_shared<BIOSBootWindow>(controller_, uiManager_);
+    auto desktopWin        = std::make_shared<Desktop>(controller_, uiManager_);
+    auto taskbarWin        = std::make_shared<Taskbar>(controller_, uiManager_);
+    auto startMenuWin      = std::make_shared<StartMenu>(controller_, uiManager_);
+    auto searchWin         = std::make_shared<SearchWindow>(controller_, uiManager_);
+    auto terminalWin       = std::make_shared<TerminalWindow>(controller_, uiManager_);
+    auto taskManagerWin    = std::make_shared<TaskManagerUI>(controller_, uiManager_);
+    auto processWin        = std::make_shared<ProcessWindow>(controller_, uiManager_);
+    auto memoryExplorerWin = std::make_shared<MemoryExplorerWindow>(controller_, uiManager_);
+    auto configWin         = std::make_shared<ConfigWindow>(controller_, uiManager_);
 
-    UIManager::getInstance().registerWindow("bios", biosWin);
-    UIManager::getInstance().registerWindow("desktop", desktopWin);
-    UIManager::getInstance().registerWindow("taskbar", taskbarWin);
-    UIManager::getInstance().registerWindow("startMenu", startMenuWin);
-    UIManager::getInstance().registerWindow("search", searchWin);
-    UIManager::getInstance().registerWindow("terminal", terminalWin);
-    UIManager::getInstance().registerWindow("taskManager", taskManagerWin);
-    UIManager::getInstance().registerWindow("process", processWin);
-    UIManager::getInstance().registerWindow("memoryExplorer", memoryExplorerWin);
-    UIManager::getInstance().registerWindow("config", configWin);
+    uiManager_.registerWindow("bios", biosWin);
+    uiManager_.registerWindow("desktop", desktopWin);
+    uiManager_.registerWindow("taskbar", taskbarWin);
+    uiManager_.registerWindow("startMenu", startMenuWin);
+    uiManager_.registerWindow("search", searchWin);
+    uiManager_.registerWindow("terminal", terminalWin);
+    uiManager_.registerWindow("taskManager", taskManagerWin);
+    uiManager_.registerWindow("process", processWin);
+    uiManager_.registerWindow("memoryExplorer", memoryExplorerWin);
+    uiManager_.registerWindow("config", configWin);
 
-    UIManager::getInstance().setProcessInspectorByPidHandler([processWin](int pid) {
+    uiManager_.setProcessInspectorByPidHandler([processWin](int pid) {
         processWin->inspectByPid(pid);
     });
-    UIManager::getInstance().setProcessInspectorByNameHandler([processWin](const std::string& name) {
+    uiManager_.setProcessInspectorByNameHandler([processWin](const std::string& name) {
         processWin->inspectByName(name);
     });
-    UIManager::getInstance().setOpenCreateProcessDialogHandler([processWin]() {
+    uiManager_.setOpenProcessInspectorTabHandler([processWin]() {
+        processWin->openInspectorTab();
+    });
+    uiManager_.setOpenCreateProcessDialogHandler([processWin]() {
         processWin->openCreatorTab();
     });
 
-    UIManager::getInstance().showWindow("bios");
+    uiManager_.showWindow("bios");
 
     lastFrameTime_ = std::chrono::steady_clock::now();
     return true;
 }
 
 void GUIApplication::run() {
-    while (window_ && !glfwWindowShouldClose(window_) && !UIManager::getInstance().isApplicationClosing()) {
+    while (window_ && !glfwWindowShouldClose(window_) && !uiManager_.isApplicationClosing()) {
         glfwPollEvents();
-        auto now = std::chrono::steady_clock::now();
+        const auto now = std::chrono::steady_clock::now();
         std::chrono::duration<float> elapsed = now - lastFrameTime_;
         lastFrameTime_ = now;
-        float deltaSeconds = elapsed.count();
-        if (deltaSeconds < 0.0f) deltaSeconds = 0.0f;
-        if (deltaSeconds > 0.1f) deltaSeconds = 0.1f;
+        const float deltaSeconds = std::clamp(elapsed.count(), 0.0f, 0.1f);
 
         updateLogic(deltaSeconds);
         renderFrame();
@@ -135,7 +155,7 @@ void GUIApplication::run() {
 }
 
 void GUIApplication::updateLogic(float deltaSeconds) {
-    UIManager::getInstance().updateAllWindows(deltaSeconds);
+    uiManager_.updateAllWindows(deltaSeconds);
 }
 
 void GUIApplication::renderFrame() {
@@ -143,7 +163,7 @@ void GUIApplication::renderFrame() {
     ImGui_ImplGlfw_NewFrame();
     ImGui::NewFrame();
 
-    UIManager::getInstance().renderAllWindows();
+    uiManager_.renderAllWindows();
 
     ImGui::Render();
     int displayW = 0, displayH = 0;
@@ -159,8 +179,8 @@ void GUIApplication::renderFrame() {
 void GUIApplication::shutdown() {
     if (!window_ && ImGui::GetCurrentContext() == nullptr) return;
 
-    OSKernelController::getInstance().shutdownSystem();
-    UIManager::getInstance().shutdown();
+    controller_.shutdownSystem();
+    uiManager_.shutdown();
 
     if (ImGui::GetCurrentContext() != nullptr) {
         ImGui_ImplOpenGL3_Shutdown();

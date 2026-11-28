@@ -1,12 +1,12 @@
 #pragma once
 
-#include "AWindow.h"
-#include "../kernel/ConfigHandler.h"
+#include "common/ConfigTypes.h"
+#include "ui/AWindow.h"
 #include <string>
 
 class ConfigWindow : public AWindow {
 public:
-    ConfigWindow();
+    ConfigWindow(OSKernelController& controller, UIManager& uiManager);
     void draw() override;
     void reloadFromController();
 

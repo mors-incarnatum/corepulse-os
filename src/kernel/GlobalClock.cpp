@@ -1,11 +1,6 @@
-#include "GlobalClock.h"
+#include "kernel/GlobalClock.h"
 
 #include <chrono>
-
-GlobalClock& GlobalClock::getInstance() {
-    static GlobalClock instance;
-    return instance;
-}
 
 GlobalClock::~GlobalClock() {
     stop();

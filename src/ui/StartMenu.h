@@ -1,11 +1,11 @@
 #pragma once
 
-#include "AWindow.h"
+#include "ui/AWindow.h"
 #include <array>
 
 class StartMenu : public AWindow {
 public:
-    StartMenu();
+    StartMenu(OSKernelController& controller, UIManager& uiManager);
     void draw() override;
 
 private:

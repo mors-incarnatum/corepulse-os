@@ -1,13 +1,14 @@
 #pragma once
 
-#include "ICommand.h"
-#include "Process.h"
+#include "kernel/ICommand.h"
+#include "kernel/Process.h"
 
 #include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
 
+class GlobalClock;
 class MemoryManager;
 
 class PrintCommand : public ICommand {
@@ -65,13 +66,14 @@ private:
 
 class SleepCommand : public ICommand {
 public:
-    SleepCommand(int pid, int ticks) noexcept
-        : ICommand(pid, CommandType::SLEEP), ticks_(ticks) {}
+    SleepCommand(int pid, int ticks, std::shared_ptr<GlobalClock> clock) noexcept
+        : ICommand(pid, CommandType::SLEEP), ticks_(ticks), clock_(std::move(clock)) {}
 
     void execute(Process& proc) override;
 
 private:
-    int ticks_;
+    int                          ticks_;
+    std::shared_ptr<GlobalClock> clock_;
 };
 
 class ForCommand : public ICommand {

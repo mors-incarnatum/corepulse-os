@@ -1,7 +1,7 @@
-#include "MemoryExplorerWindow.h"
-#include "UIConfig.h"
-#include "UIManager.h"
-#include "../controller/OSKernelController.h"
+#include "ui/MemoryExplorerWindow.h"
+#include "controller/OSKernelController.h"
+#include "controller/ReportFormatter.h"
+#include "ui/UIManager.h"
 
 #include <cstdio>
 
@@ -14,8 +14,8 @@ ImVec4 colorForOwnerPid(int ownerPid) noexcept {
 }
 } // namespace
 
-MemoryExplorerWindow::MemoryExplorerWindow()
-    : AWindow("Memory Explorer", WindowLayer::Workspace) {
+MemoryExplorerWindow::MemoryExplorerWindow(OSKernelController& controller, UIManager& uiManager)
+    : AWindow("Memory Explorer", WindowLayer::Workspace, controller, uiManager) {
 }
 
 void MemoryExplorerWindow::update(float deltaSeconds) {
@@ -31,9 +31,8 @@ void MemoryExplorerWindow::update(float deltaSeconds) {
 }
 
 void MemoryExplorerWindow::refreshDiskLogs() {
-    auto& ctrl = OSKernelController::getInstance();
-    backingStoreLines_ = ctrl.readRecentFileLines("csopesy-backing-store.txt", 300);
-    reportLogLines_ = ctrl.readRecentFileLines("csopesy-log.txt", 300);
+    backingStoreLines_ = controller_.readRecentFileLines("csopesy-backing-store.txt", 300);
+    reportLogLines_ = controller_.readRecentFileLines("csopesy-log.txt", 300);
 }
 
 void MemoryExplorerWindow::draw() {
@@ -41,7 +40,7 @@ void MemoryExplorerWindow::draw() {
         return;
     }
 
-    ImGui::SetNextWindowSize(UIConfig::scale(ImVec2(780.0f, 520.0f)), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(uiManager_.scale(ImVec2(780.0f, 520.0f)), ImGuiCond_FirstUseEver);
     applyPendingFocus();
 
     ScopedImGuiWindow win(windowName_.c_str(), &isVisible_);
@@ -71,12 +70,11 @@ void MemoryExplorerWindow::draw() {
 }
 
 void MemoryExplorerWindow::drawFrameGridTab() {
-    const float scale = UIConfig::getScaleFactor();
-    auto& ctrl = OSKernelController::getInstance();
-    auto frames = ctrl.getFrameSnapshots();
-    auto memStats = ctrl.getMemoryStats();
+    const auto& snap = uiManager_.frameSnapshot();
+    const auto& frames = snap.frames;
+    const auto& memStats = snap.memory;
 
-    ImGui::Text("Physical RAM Frame Allocation Map");
+    ImGui::TextUnformatted("Physical RAM Frame Allocation Map");
     if (frames.empty()) {
         ImGui::Separator();
         ImGui::TextColored(ImVec4(0.90f, 0.65f, 0.25f, 1.0f), "Kernel not initialized or no frames available.");
@@ -88,14 +86,14 @@ void MemoryExplorerWindow::drawFrameGridTab() {
     ImGui::Separator();
 
     const float windowVisibleX2 = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
-    const float panelWidth = 68.0f * scale;
-    const float panelHeight = 48.0f * scale;
+    const float panelWidth = uiManager_.scale(68.0f);
+    const float panelHeight = uiManager_.scale(48.0f);
 
     if (ImGui::BeginChild("FrameGridScroll", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders)) {
         for (const auto& f : frames) {
             ImGui::PushID(f.frameNumber);
 
-            ImVec4 col = (f.allocated && f.ownerPid >= 0)
+            const ImVec4 col = (f.allocated && f.ownerPid >= 0)
                 ? colorForOwnerPid(f.ownerPid)
                 : ImVec4(0.28f, 0.28f, 0.30f, 0.70f);
 
@@ -106,7 +104,7 @@ void MemoryExplorerWindow::drawFrameGridTab() {
 
             if (ImGui::Button(btnLabel, ImVec2(panelWidth, panelHeight))) {
                 if (f.allocated && f.ownerPid >= 0) {
-                    UIManager::getInstance().openProcessInspector(f.ownerPid);
+                    uiManager_.openProcessInspector(f.ownerPid);
                 }
             }
 
@@ -138,17 +136,16 @@ void MemoryExplorerWindow::drawFrameGridTab() {
 }
 
 void MemoryExplorerWindow::drawVmstatTab() {
-    const float scale = UIConfig::getScaleFactor();
-    auto& ctrl = OSKernelController::getInstance();
-    auto memStats = ctrl.getMemoryStats();
-    auto cpuStats = ctrl.getCpuStats();
-    std::string vmstatText = ctrl.generateVmstatReport();
-    std::string smiText = ctrl.generateProcessSmiReport();
+    const auto& snap = uiManager_.frameSnapshot();
+    const auto& memStats = snap.memory;
+    const auto& cpuStats = snap.cpu;
+    const std::string vmstatText = ReportFormatter::formatVmstat(cpuStats, memStats);
+    const std::string smiText = ReportFormatter::formatProcessSmi(cpuStats, memStats, snap.processes);
 
     if (ImGui::CollapsingHeader("Live Memory & VMStat Counters", ImGuiTreeNodeFlags_DefaultOpen)) {
         if (ImGui::BeginTable("MemExplorerVmstatTable", 2,
                               ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
-            ImGui::TableSetupColumn("Metric", ImGuiTableColumnFlags_WidthFixed, 220.0f * scale);
+            ImGui::TableSetupColumn("Metric", ImGuiTableColumnFlags_WidthFixed, uiManager_.scale(220.0f));
             ImGui::TableSetupColumn("Value");
             ImGui::TableHeadersRow();
 
@@ -162,11 +159,11 @@ void MemoryExplorerWindow::drawVmstatTab() {
 
             addRow("Total Memory", std::to_string(memStats.totalMemoryBytes) + " B");
             addRow("Used / Free Memory", std::to_string(memStats.usedMemoryBytes) + " B / " + std::to_string(memStats.freeMemoryBytes) + " B");
-            addRow("Active / Inactive Memory", std::to_string(memStats.activeMemoryBytes) + " B / " + std::to_string(memStats.inactiveMemoryBytes) + " B");
+            addRow("Active / Inactive (Swapped) Memory", std::to_string(memStats.activeMemoryBytes) + " B / " + std::to_string(memStats.inactiveMemoryBytes) + " B");
             addRow("Memory Utilization", std::to_string(static_cast<int>(memStats.utilizationPercent)) + "%");
             addRow("Frames (Used / Total)", std::to_string(memStats.usedFrames) + " / " + std::to_string(memStats.totalFrames) + " (" + std::to_string(memStats.memPerFrame) + " B/frame)");
             addRow("Pages Paged In / Out", std::to_string(memStats.numPagedIn) + " / " + std::to_string(memStats.numPagedOut));
-            addRow("Processes in RAM", std::to_string(memStats.numProcessesInMemory));
+            addRow("Resident Processes in RAM", std::to_string(memStats.numProcessesInMemory));
             addRow("CPU Ticks (Active / Idle / Total)",
                    std::to_string(cpuStats.activeCpuTicks) + " / " +
                    std::to_string(cpuStats.idleCpuTicks) + " / " +
@@ -177,14 +174,14 @@ void MemoryExplorerWindow::drawVmstatTab() {
     }
 
     if (ImGui::CollapsingHeader("vmstat Report", ImGuiTreeNodeFlags_DefaultOpen)) {
-        if (ImGui::BeginChild("VmstatChild", ImVec2(0.0f, 150.0f * scale), ImGuiChildFlags_Borders)) {
+        if (ImGui::BeginChild("VmstatChild", ImVec2(0.0f, uiManager_.scale(150.0f)), ImGuiChildFlags_Borders)) {
             ImGui::TextUnformatted(vmstatText.c_str());
         }
         ImGui::EndChild();
     }
 
     if (ImGui::CollapsingHeader("process-smi Report", ImGuiTreeNodeFlags_DefaultOpen)) {
-        if (ImGui::BeginChild("SmiChild", ImVec2(0.0f, 160.0f * scale), ImGuiChildFlags_Borders)) {
+        if (ImGui::BeginChild("SmiChild", ImVec2(0.0f, uiManager_.scale(160.0f)), ImGuiChildFlags_Borders)) {
             ImGui::TextUnformatted(smiText.c_str());
         }
         ImGui::EndChild();
@@ -218,12 +215,12 @@ void MemoryExplorerWindow::drawUtilizationReportTab() {
 
     if (ImGui::Button("Generate Report (report-util)")) {
         std::string absPath;
-        if (OSKernelController::getInstance().exportUtilizationReport("csopesy-log.txt", absPath)) {
+        if (controller_.exportUtilizationReport("csopesy-log.txt", absPath)) {
             lastExportStatus_ = "Successfully generated report at: " + absPath;
-            UIManager::getInstance().pushToast("Exported report to: " + absPath);
+            uiManager_.pushToast("Exported report to: " + absPath);
         } else {
             lastExportStatus_ = "Failed to generate utilization report.";
-            UIManager::getInstance().pushToast("Failed to export utilization report.");
+            uiManager_.pushToast("Failed to export utilization report.");
         }
         refreshDiskLogs();
     }
@@ -234,7 +231,7 @@ void MemoryExplorerWindow::drawUtilizationReportTab() {
 
     if (!lastExportStatus_.empty()) {
         const bool isFail = (lastExportStatus_.rfind("Failed", 0) == 0);
-        ImVec4 col = isFail ? ImVec4(0.95f, 0.30f, 0.30f, 1.0f) : ImVec4(0.30f, 0.90f, 0.35f, 1.0f);
+        const ImVec4 col = isFail ? ImVec4(0.95f, 0.30f, 0.30f, 1.0f) : ImVec4(0.30f, 0.90f, 0.35f, 1.0f);
         ImGui::TextColored(col, "%s", lastExportStatus_.c_str());
     }
 

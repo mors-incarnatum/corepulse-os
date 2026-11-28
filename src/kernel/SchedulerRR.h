@@ -1,10 +1,12 @@
 #pragma once
 
-#include "Scheduler.h"
+#include "kernel/Scheduler.h"
 
 class SchedulerRR : public Scheduler {
 public:
-    SchedulerRR(const Config& cfg, std::shared_ptr<ProcessManager> pm);
+    SchedulerRR(const Config& cfg,
+                std::shared_ptr<GlobalClock> clock,
+                std::shared_ptr<MemoryManager> memoryManager);
 
 protected:
     bool isPreemptive() const noexcept override { return true; }

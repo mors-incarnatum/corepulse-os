@@ -1,28 +1,38 @@
-#include "UIManager.h"
-#include "../imgui.h"
+#include "ui/UIManager.h"
+#include "controller/OSKernelController.h"
+
 #include <algorithm>
 
-UIManager& UIManager::getInstance() {
-    static UIManager instance;
-    return instance;
+UIManager::UIManager(OSKernelController& controller)
+    : controller_(controller) {
 }
 
-void UIManager::initialize() {
-    toastTimer_ = 0.0f;
+void UIManager::initialize(float dpiScale) {
+    dpiScale_               = std::clamp(dpiScale, 1.0f, 1.5f);
+    toastTimer_             = 0.0f;
     toastMessage_.clear();
-    showShutdownPrompt_ = false;
+    showShutdownPrompt_     = false;
     applicationShouldClose_ = false;
+    snapshotTimer_          = 0.0f;
+    forceRefreshSnapshot();
 }
 
 void UIManager::shutdown() {
     orderedWindows_.clear();
     windowMap_.clear();
-    inspectPidHandler_ = nullptr;
-    inspectNameHandler_ = nullptr;
-    openCreatorHandler_ = nullptr;
+    textures_.clear();
+    inspectPidHandler_       = nullptr;
+    inspectNameHandler_      = nullptr;
+    openInspectorTabHandler_ = nullptr;
+    openCreatorHandler_      = nullptr;
     toastMessage_.clear();
-    toastTimer_ = 0.0f;
+    toastTimer_         = 0.0f;
     showShutdownPrompt_ = false;
+}
+
+void UIManager::forceRefreshSnapshot() {
+    frameSnapshot_ = controller_.captureSystemSnapshot();
+    snapshotTimer_ = 0.0f;
 }
 
 void UIManager::registerWindow(const std::string& key, std::shared_ptr<AWindow> window) {
@@ -72,6 +82,10 @@ void UIManager::setProcessInspectorByNameHandler(std::function<void(const std::s
     inspectNameHandler_ = std::move(handler);
 }
 
+void UIManager::setOpenProcessInspectorTabHandler(std::function<void()> handler) {
+    openInspectorTabHandler_ = std::move(handler);
+}
+
 void UIManager::setOpenCreateProcessDialogHandler(std::function<void()> handler) {
     openCreatorHandler_ = std::move(handler);
 }
@@ -83,6 +97,11 @@ void UIManager::openProcessInspector(int pid) {
 
 void UIManager::openProcessInspector(const std::string& processName) {
     if (inspectNameHandler_) inspectNameHandler_(processName);
+    focusWindow("process");
+}
+
+void UIManager::openProcessInspectorTab() {
+    if (openInspectorTabHandler_) openInspectorTabHandler_();
     focusWindow("process");
 }
 
@@ -100,6 +119,13 @@ void UIManager::updateAllWindows(float deltaSeconds) {
     if (toastTimer_ > 0.0f) {
         toastTimer_ = std::max(0.0f, toastTimer_ - deltaSeconds);
     }
+
+    snapshotTimer_ += deltaSeconds;
+    if (snapshotTimer_ >= 0.05f) {
+        snapshotTimer_ = 0.0f;
+        frameSnapshot_ = controller_.captureSystemSnapshot();
+    }
+
     auto windowsCopy = orderedWindows_;
     for (const auto& pair : windowsCopy) {
         if (pair.second) {
@@ -122,15 +148,18 @@ void UIManager::renderAllWindows() {
 void UIManager::renderToastOverlay() {
     if (toastTimer_ <= 0.0f || toastMessage_.empty()) return;
     ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + vp->Size.x - 18.0f, vp->Pos.y + vp->Size.y - 58.0f), ImGuiCond_Always, ImVec2(1.0f, 1.0f));
+    ImGui::SetNextWindowPos(
+        ImVec2(vp->Pos.x + vp->Size.x - scale(18.0f), vp->Pos.y + vp->Size.y - scale(58.0f)),
+        ImGuiCond_Always,
+        ImVec2(1.0f, 1.0f));
     ImGui::SetNextWindowBgAlpha(0.85f);
     ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                              ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                              ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;
-    if (ImGui::Begin("##ToastOverlay", nullptr, flags)) {
+    ScopedImGuiWindow win("##ToastOverlay", nullptr, flags);
+    if (win) {
         ImGui::TextUnformatted(toastMessage_.c_str());
     }
-    ImGui::End();
 }
 
 void UIManager::renderShutdownPromptModal() {
@@ -145,13 +174,13 @@ void UIManager::renderShutdownPromptModal() {
         ImGui::Separator();
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.75f, 0.15f, 0.15f, 1.0f));
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.88f, 0.22f, 0.22f, 1.0f));
-        if (ImGui::Button("Shut Down", ImVec2(120, 0))) {
+        if (ImGui::Button("Shut Down", ImVec2(scale(120.0f), 0.0f))) {
             exitApplication();
             ImGui::CloseCurrentPopup();
         }
         ImGui::PopStyleColor(2);
         ImGui::SameLine();
-        if (ImGui::Button("Cancel", ImVec2(120, 0))) {
+        if (ImGui::Button("Cancel", ImVec2(scale(120.0f), 0.0f))) {
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();

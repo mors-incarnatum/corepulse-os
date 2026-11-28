@@ -1,6 +1,7 @@
-#include "GLTexture.h"
+#include "ui/GLTexture.h"
+
 #define STB_IMAGE_IMPLEMENTATION
-#include "../stb_image.h"
+#include <stb_image.h>
 #include <GLFW/glfw3.h>
 
 #ifndef GL_CLAMP_TO_EDGE
@@ -34,8 +35,8 @@ bool GLTexture::loadFromFile(const std::string& filename) {
 
     stbi_image_free(data);
     textureId_ = static_cast<unsigned int>(tex);
-    width_ = w;
-    height_ = h;
+    width_     = w;
+    height_    = h;
     return true;
 }
 
@@ -44,7 +45,7 @@ void GLTexture::reset() noexcept {
         GLuint tex = static_cast<GLuint>(textureId_);
         glDeleteTextures(1, &tex);
         textureId_ = 0;
-        width_ = 0;
-        height_ = 0;
+        width_     = 0;
+        height_    = 0;
     }
 }

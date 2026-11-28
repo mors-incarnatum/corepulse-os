@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../kernel/PCB.h"
+#include "common/ConfigTypes.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -57,16 +57,26 @@ struct CpuStatsSnapshot {
 };
 
 struct MemoryStatsSnapshot {
-    uint32_t totalMemoryBytes    = 0;
-    uint32_t usedMemoryBytes     = 0;
-    uint32_t freeMemoryBytes     = 0;
-    uint32_t activeMemoryBytes   = 0;
-    uint32_t inactiveMemoryBytes = 0;
-    uint32_t memPerFrame         = 0;
-    uint32_t totalFrames         = 0;
-    uint32_t usedFrames          = 0;
-    float    utilizationPercent  = 0.0f;
+    uint32_t totalMemoryBytes     = 0;
+    uint32_t usedMemoryBytes      = 0;
+    uint32_t freeMemoryBytes      = 0;
+    uint32_t activeMemoryBytes    = 0;
+    uint32_t inactiveMemoryBytes  = 0;
+    uint32_t memPerFrame          = 0;
+    uint32_t totalFrames          = 0;
+    uint32_t usedFrames           = 0;
+    float    utilizationPercent   = 0.0f;
     uint32_t numProcessesInMemory = 0;
-    uint32_t numPagedIn          = 0;
-    uint32_t numPagedOut         = 0;
+    uint32_t numPagedIn           = 0;
+    uint32_t numPagedOut          = 0;
+};
+
+struct SystemFrameSnapshot {
+    uint64_t                     kernelEpoch  = 0;
+    bool                         initialized  = false;
+    Config                       activeConfig{};
+    CpuStatsSnapshot             cpu{};
+    MemoryStatsSnapshot          memory{};
+    std::vector<FrameSnapshot>   frames;
+    std::vector<ProcessSnapshot> processes;
 };

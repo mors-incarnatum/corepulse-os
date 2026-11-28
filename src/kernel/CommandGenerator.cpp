@@ -1,18 +1,129 @@
-#include "CommandGenerator.h"
-#include "Commands.h"
+#include "kernel/CommandGenerator.h"
+#include "kernel/Commands.h"
+#include "common/StringUtils.h"
 
 #include <algorithm>
 #include <cctype>
 #include <sstream>
-#include <stdexcept>
 
-// Constructor for CommandGenerator helper
+namespace {
+
+bool hasTopLevelComma(const std::string& argsStr) {
+    int bracketDepth = 0;
+    int parenDepth = 0;
+    bool inQuotes = false;
+    bool escaped = false;
+    for (char c : argsStr) {
+        if (inQuotes) {
+            if (escaped) escaped = false;
+            else if (c == '\\') escaped = true;
+            else if (c == '"') inQuotes = false;
+        } else {
+            if (c == '"') inQuotes = true;
+            else if (c == '[') ++bracketDepth;
+            else if (c == ']' && bracketDepth > 0) --bracketDepth;
+            else if (c == '(') ++parenDepth;
+            else if (c == ')' && parenDepth > 0) --parenDepth;
+            else if (c == ',' && bracketDepth == 0 && parenDepth == 0) return true;
+        }
+    }
+    return false;
+}
+
+std::vector<std::string> splitArgs(const std::string& argsStr) {
+    std::vector<std::string> args;
+    const bool splitByComma = hasTopLevelComma(argsStr);
+    int bracketDepth = 0;
+    int parenDepth = 0;
+    bool inQuotes = false;
+    bool escaped = false;
+    std::string current;
+
+    for (char c : argsStr) {
+        if (inQuotes) {
+            if (escaped) escaped = false;
+            else if (c == '\\') escaped = true;
+            else if (c == '"') inQuotes = false;
+            current += c;
+            continue;
+        }
+
+        if (c == '"') {
+            inQuotes = true;
+            current += c;
+        } else if (c == '[') {
+            ++bracketDepth;
+            current += c;
+        } else if (c == ']') {
+            if (bracketDepth > 0) --bracketDepth;
+            current += c;
+        } else if (c == '(') {
+            ++parenDepth;
+            current += c;
+        } else if (c == ')') {
+            if (parenDepth > 0) --parenDepth;
+            current += c;
+        } else if (bracketDepth == 0 && parenDepth == 0 &&
+                   ((splitByComma && c == ',') || (!splitByComma && std::isspace(static_cast<unsigned char>(c))))) {
+            std::string t = StringUtils::trim(current);
+            if (!t.empty() || splitByComma) {
+                args.push_back(t);
+            }
+            current.clear();
+        } else {
+            current += c;
+        }
+    }
+
+    std::string t = StringUtils::trim(current);
+    if (!t.empty()) {
+        args.push_back(t);
+    }
+    return args;
+}
+
+bool hasBalancedWrapperParens(const std::string& s) {
+    if (s.size() < 2 || s.front() != '(' || s.back() != ')') {
+        return false;
+    }
+    int depth = 0;
+    bool inQuotes = false;
+    bool escaped = false;
+    for (size_t i = 0; i < s.size(); ++i) {
+        const char c = s[i];
+        if (inQuotes) {
+            if (escaped) escaped = false;
+            else if (c == '\\') escaped = true;
+            else if (c == '"') inQuotes = false;
+            continue;
+        }
+        if (c == '"') {
+            inQuotes = true;
+        } else if (c == '(') {
+            ++depth;
+        } else if (c == ')') {
+            --depth;
+            if (depth == 0 && i + 1 < s.size()) {
+                return false;
+            }
+            if (depth < 0) {
+                return false;
+            }
+        }
+    }
+    return depth == 0;
+}
+
+} // namespace
+
 CommandGenerator::CommandGenerator(std::shared_ptr<Process> proc, std::mt19937& gen,
-                                   std::shared_ptr<MemoryManager> memMgr)
+                                   std::shared_ptr<MemoryManager> memMgr,
+                                   std::shared_ptr<GlobalClock> clock)
     : proc_(std::move(proc)),
       gen_(gen),
       valDist_(0, 100),
-      memMgr_(std::move(memMgr)) {
+      memMgr_(std::move(memMgr)),
+      clock_(std::move(clock)) {
     if (proc_) {
         for (const auto& pair : proc_->getSymbolTable().snapshot()) {
             declaredVars_.insert(pair.first);
@@ -20,39 +131,21 @@ CommandGenerator::CommandGenerator(std::shared_ptr<Process> proc, std::mt19937& 
     }
 }
 
-bool CommandGenerator::requiresDeclaredVariable(CommandType type) const noexcept {
-    switch (type) {
-        case CommandType::DECLARE:
-        case CommandType::PRINT:
-        case CommandType::SLEEP:
-        case CommandType::FOR:
-        case CommandType::READ:
-        case CommandType::WRITE:
-            return false;
-        case CommandType::ADD:
-        case CommandType::SUBTRACT:
-            return true;
-    }
-    return false;
-}
-
-std::string CommandGenerator::getRandomOperand(const std::string& defaultVar) {
+std::string CommandGenerator::getRandomOperand(const std::string& /*defaultVar*/) {
     if (gen_() % 2 == 0 || declaredVars_.empty()) {
         return std::to_string(valDist_(gen_));
-    } else {
-        auto it = declaredVars_.begin();
-        std::advance(it, gen_() % declaredVars_.size());
-        return *it;
     }
+    auto it = declaredVars_.begin();
+    std::advance(it, gen_() % declaredVars_.size());
+    return *it;
 }
 
 std::shared_ptr<ICommand> CommandGenerator::createPrintCommand(const std::string& varName) {
     int pid = proc_ ? proc_->pid() : 0;
     if (varName.empty() || declaredVars_.empty()) {
         return std::make_shared<PrintCommand>(pid, "Hello from CSOPESY");
-    } else {
-        return std::make_shared<PrintCommand>(pid, "Value: ", varName);
     }
+    return std::make_shared<PrintCommand>(pid, "Value: ", varName);
 }
 
 std::shared_ptr<ICommand> CommandGenerator::createDeclareCommand(const std::string& varName) {
@@ -63,45 +156,38 @@ std::shared_ptr<ICommand> CommandGenerator::createDeclareCommand(const std::stri
 
 std::shared_ptr<ICommand> CommandGenerator::createAddCommand(const std::string& varName) {
     int pid = proc_ ? proc_->pid() : 0;
-    std::string op1 = getRandomOperand("x");
-    std::string op2 = getRandomOperand("y");
-    return std::make_shared<AddCommand>(pid, varName, op1, op2);
+    return std::make_shared<AddCommand>(pid, varName, getRandomOperand("x"), getRandomOperand("y"));
 }
 
 std::shared_ptr<ICommand> CommandGenerator::createSubtractCommand(const std::string& varName) {
     int pid = proc_ ? proc_->pid() : 0;
-    std::string op1 = getRandomOperand("x");
-    std::string op2 = getRandomOperand("y");
-    return std::make_shared<SubtractCommand>(pid, varName, op1, op2);
+    return std::make_shared<SubtractCommand>(pid, varName, getRandomOperand("x"), getRandomOperand("y"));
 }
 
 std::shared_ptr<ICommand> CommandGenerator::createSleepCommand() {
     int pid = proc_ ? proc_->pid() : 0;
-    int ticks = 1 + (gen_() % 5);
-    return std::make_shared<SleepCommand>(pid, ticks);
+    int ticks = 1 + static_cast<int>(gen_() % 5);
+    return std::make_shared<SleepCommand>(pid, ticks, clock_);
 }
 
 std::shared_ptr<ICommand> CommandGenerator::createForCommand(int currentDepth) {
     int pid = proc_ ? proc_->pid() : 0;
-    int iterations = 2 + (gen_() % 3);
-    int numSub = 1 + (gen_() % 2);
+    int iterations = 2 + static_cast<int>(gen_() % 3);
+    int numSub = 1 + static_cast<int>(gen_() % 2);
     std::vector<std::shared_ptr<ICommand>> subCmds;
     for (int i = 0; i < numSub; ++i) {
         subCmds.push_back(generateCommand(currentDepth + 1));
     }
-    return std::make_shared<ForCommand>(pid, iterations, subCmds);
+    return std::make_shared<ForCommand>(pid, iterations, std::move(subCmds));
 }
 
 std::shared_ptr<ICommand> CommandGenerator::createReadCommand() {
     int pid = proc_ ? proc_->pid() : 0;
-    std::string destVar = "varA";
-    if (!declaredVars_.empty()) {
-        destVar = *declaredVars_.begin();
-    }
+    std::string destVar = declaredVars_.empty() ? "varA" : *declaredVars_.begin();
     uint32_t memSize = proc_ ? proc_->memorySize() : 1024;
-    if (memSize == 0) memSize = 1024;
+    if (memSize < 2) memSize = 1024;
     uint32_t slots = std::max<uint32_t>(1u, memSize / 2);
-    uint32_t addr = (gen_() % slots) * 2; // aligned
+    uint32_t addr = (gen_() % slots) * 2;
     std::ostringstream oss;
     oss << "0x" << std::hex << addr;
     return std::make_shared<ReadCommand>(pid, destVar, oss.str(), memMgr_);
@@ -110,13 +196,12 @@ std::shared_ptr<ICommand> CommandGenerator::createReadCommand() {
 std::shared_ptr<ICommand> CommandGenerator::createWriteCommand() {
     int pid = proc_ ? proc_->pid() : 0;
     uint32_t memSize = proc_ ? proc_->memorySize() : 1024;
-    if (memSize == 0) memSize = 1024;
+    if (memSize < 2) memSize = 1024;
     uint32_t slots = std::max<uint32_t>(1u, memSize / 2);
-    uint32_t addr = (gen_() % slots) * 2; // aligned
+    uint32_t addr = (gen_() % slots) * 2;
     std::ostringstream oss;
     oss << "0x" << std::hex << addr;
-    std::string valToken = getRandomOperand("val");
-    return std::make_shared<WriteCommand>(pid, oss.str(), valToken, memMgr_);
+    return std::make_shared<WriteCommand>(pid, oss.str(), getRandomOperand("val"), memMgr_);
 }
 
 std::shared_ptr<ICommand> CommandGenerator::generateCommand(int currentDepth) {
@@ -168,31 +253,55 @@ std::shared_ptr<ICommand> CommandGenerator::generateCommand(int currentDepth) {
 }
 
 void CommandGenerator::populateInstructions(std::shared_ptr<Process>& proc, int count,
-                                 std::shared_ptr<MemoryManager> memMgr) {
+                                            std::shared_ptr<MemoryManager> memMgr,
+                                            std::shared_ptr<GlobalClock> clock) {
     if (!proc) return;
     thread_local std::random_device rd;
     thread_local std::mt19937 gen(rd());
-    CommandGenerator generator(proc, gen, memMgr);
+    CommandGenerator generator(proc, gen, std::move(memMgr), std::move(clock));
 
     for (int i = 0; i < count; ++i) {
         proc->addInstruction(generator.generateCommand(0));
     }
 }
 
-void CommandGenerator::populateFromStrings(std::shared_ptr<Process>& proc,
-                                const std::vector<std::string>& instructionStrings,
-                                std::shared_ptr<MemoryManager> memMgr) {
-    if (!proc) return;
-    int pid = proc->pid();
+bool CommandGenerator::populateFromStrings(std::shared_ptr<Process>& proc,
+                                           const std::vector<std::string>& instructionStrings,
+                                           std::shared_ptr<MemoryManager> memMgr,
+                                           std::shared_ptr<GlobalClock> clock,
+                                           std::string& outError) {
+    outError.clear();
+    if (!proc) {
+        outError = "Invalid process handle.";
+        return false;
+    }
+
+    const int pid = proc->pid();
+    std::vector<std::shared_ptr<ICommand>> parsedCommands;
+
     for (const auto& s : instructionStrings) {
         auto subStrs = splitSemicolonInstructions(s);
         for (const auto& sub : subStrs) {
-            auto cmd = parseSingleInstruction(pid, sub, memMgr, 0);
-            if (cmd) {
-                proc->addInstruction(cmd);
+            auto cmd = parseSingleInstruction(pid, sub, memMgr, clock, 0, outError);
+            if (!cmd) {
+                if (outError.empty()) {
+                    outError = "Invalid instruction: " + sub;
+                }
+                return false;
             }
+            parsedCommands.push_back(std::move(cmd));
         }
     }
+
+    if (parsedCommands.empty()) {
+        outError = "Invalid command: instruction count must be 1..50.";
+        return false;
+    }
+
+    for (auto& cmd : parsedCommands) {
+        proc->addInstruction(std::move(cmd));
+    }
+    return true;
 }
 
 std::vector<std::string> CommandGenerator::splitSemicolonInstructions(const std::string& rawBlock) {
@@ -202,9 +311,9 @@ std::vector<std::string> CommandGenerator::splitSemicolonInstructions(const std:
     bool inQuotes = false;
     bool escaped = false;
 
-    std::string current = "";
+    std::string current;
     for (size_t i = 0; i < rawBlock.size(); ++i) {
-        char c = rawBlock[i];
+        const char c = rawBlock[i];
         if (inQuotes) {
             if (escaped) {
                 escaped = false;
@@ -219,24 +328,21 @@ std::vector<std::string> CommandGenerator::splitSemicolonInstructions(const std:
                 inQuotes = true;
                 current += c;
             } else if (c == '[') {
-                bracketDepth++;
+                ++bracketDepth;
                 current += c;
             } else if (c == ']') {
-                if (bracketDepth > 0) bracketDepth--;
+                if (bracketDepth > 0) --bracketDepth;
                 current += c;
             } else if (c == '(') {
-                parenDepth++;
+                ++parenDepth;
                 current += c;
             } else if (c == ')') {
-                if (parenDepth > 0) parenDepth--;
+                if (parenDepth > 0) --parenDepth;
                 current += c;
             } else if (c == ';' && bracketDepth == 0 && parenDepth == 0) {
-                // Trim current and push if not empty
-                std::string trimmed = current;
-                while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.front()))) trimmed.erase(trimmed.begin());
-                while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.back()))) trimmed.pop_back();
+                std::string trimmed = StringUtils::trim(current);
                 if (!trimmed.empty()) {
-                    result.push_back(trimmed);
+                    result.push_back(std::move(trimmed));
                 }
                 current.clear();
             } else {
@@ -244,130 +350,36 @@ std::vector<std::string> CommandGenerator::splitSemicolonInstructions(const std:
             }
         }
     }
-    std::string trimmed = current;
-    while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.front()))) trimmed.erase(trimmed.begin());
-    while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.back()))) trimmed.pop_back();
+    std::string trimmed = StringUtils::trim(current);
     if (!trimmed.empty()) {
-        result.push_back(trimmed);
+        result.push_back(std::move(trimmed));
     }
     return result;
 }
-
-namespace {
-
-std::string trimWhitespace(const std::string& str) {
-    size_t first = 0;
-    while (first < str.size() && std::isspace(static_cast<unsigned char>(str[first]))) {
-        ++first;
-    }
-    size_t last = str.size();
-    while (last > first && std::isspace(static_cast<unsigned char>(str[last - 1]))) {
-        --last;
-    }
-    return str.substr(first, last - first);
-}
-
-bool hasTopLevelComma(const std::string& argsStr) {
-    int bracketDepth = 0;
-    int parenDepth = 0;
-    bool inQuotes = false;
-    bool escaped = false;
-    for (char c : argsStr) {
-        if (inQuotes) {
-            if (escaped) escaped = false;
-            else if (c == '\\') escaped = true;
-            else if (c == '"') inQuotes = false;
-        } else {
-            if (c == '"') inQuotes = true;
-            else if (c == '[') ++bracketDepth;
-            else if (c == ']' && bracketDepth > 0) --bracketDepth;
-            else if (c == '(') ++parenDepth;
-            else if (c == ')' && parenDepth > 0) --parenDepth;
-            else if (c == ',' && bracketDepth == 0 && parenDepth == 0) return true;
-        }
-    }
-    return false;
-}
-
-// Helper to split arguments by top-level comma (if present) or top-level whitespace
-std::vector<std::string> splitArgs(const std::string& argsStr) {
-    std::vector<std::string> args;
-    const bool splitByComma = hasTopLevelComma(argsStr);
-    int bracketDepth = 0;
-    int parenDepth = 0;
-    bool inQuotes = false;
-    bool escaped = false;
-    std::string current;
-
-    for (char c : argsStr) {
-        if (inQuotes) {
-            if (escaped) escaped = false;
-            else if (c == '\\') escaped = true;
-            else if (c == '"') inQuotes = false;
-            current += c;
-            continue;
-        }
-
-        if (c == '"') {
-            inQuotes = true;
-            current += c;
-        } else if (c == '[') {
-            ++bracketDepth;
-            current += c;
-        } else if (c == ']') {
-            if (bracketDepth > 0) --bracketDepth;
-            current += c;
-        } else if (c == '(') {
-            ++parenDepth;
-            current += c;
-        } else if (c == ')') {
-            if (parenDepth > 0) --parenDepth;
-            current += c;
-        } else if (bracketDepth == 0 && parenDepth == 0 &&
-                   ((splitByComma && c == ',') || (!splitByComma && std::isspace(static_cast<unsigned char>(c))))) {
-            std::string t = trimWhitespace(current);
-            if (!t.empty() || splitByComma) {
-                args.push_back(t);
-            }
-            current.clear();
-        } else {
-            current += c;
-        }
-    }
-
-    std::string t = trimWhitespace(current);
-    if (!t.empty()) {
-        args.push_back(t);
-    }
-    return args;
-}
-
-} // namespace
 
 std::shared_ptr<ICommand> CommandGenerator::parseSingleInstruction(
     int pid,
     const std::string& instrStr,
     std::shared_ptr<MemoryManager> memMgr,
-    int depth) {
+    std::shared_ptr<GlobalClock> clock,
+    int depth,
+    std::string& outError) {
 
-    std::string s = trimWhitespace(instrStr);
-    if (s.empty()) return nullptr;
+    const std::string s = StringUtils::trim(instrStr);
+    if (s.empty()) {
+        outError = "Empty instruction.";
+        return nullptr;
+    }
 
-    // Extract command keyword
     size_t idx = 0;
     while (idx < s.size() && !std::isspace(static_cast<unsigned char>(s[idx])) && s[idx] != '(' && s[idx] != '[') {
         ++idx;
     }
-    std::string ukw = s.substr(0, idx);
-    for (auto& c : ukw) {
-        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-    }
+    const std::string ukw = StringUtils::toUpperCopy(s.substr(0, idx));
+    std::string rest = StringUtils::trim(s.substr(idx));
 
-    std::string rest = trimWhitespace(s.substr(idx));
-
-    // Only unwrap outer (...) when wrapped in matching outer parentheses
-    if (rest.size() >= 2 && rest.front() == '(' && rest.back() == ')') {
-        rest = trimWhitespace(rest.substr(1, rest.size() - 2));
+    if (hasBalancedWrapperParens(rest)) {
+        rest = StringUtils::trim(rest.substr(1, rest.size() - 2));
     }
 
     if (ukw == "PRINT") {
@@ -375,57 +387,80 @@ std::shared_ptr<ICommand> CommandGenerator::parseSingleInstruction(
     }
     if (ukw == "DECLARE") {
         auto args = splitArgs(rest);
-        std::string var = args.empty() ? "var" : args[0];
+        if (args.empty() || args[0].empty()) {
+            outError = "DECLARE requires at least a variable name.";
+            return nullptr;
+        }
         uint16_t initVal = 0;
         if (args.size() > 1 && !args[1].empty()) {
             try {
-                unsigned long parsed = std::stoul(args[1]);
+                const unsigned long parsed = std::stoul(args[1]);
                 initVal = static_cast<uint16_t>(std::min<unsigned long>(parsed, 65535ul));
             } catch (...) {
-                initVal = 0;
+                outError = "Invalid initial value in DECLARE: " + args[1];
+                return nullptr;
             }
         }
-        return std::make_shared<DeclareCommand>(pid, var, initVal);
+        return std::make_shared<DeclareCommand>(pid, args[0], initVal);
     }
     if (ukw == "ADD") {
         auto args = splitArgs(rest);
-        std::string var = (args.size() > 0) ? args[0] : "res";
-        std::string op1 = (args.size() > 1) ? args[1] : "0";
-        std::string op2 = (args.size() > 2) ? args[2] : "0";
-        return std::make_shared<AddCommand>(pid, var, op1, op2);
+        if (args.size() < 3) {
+            outError = "ADD requires 3 arguments: ADD <dest> <op1> <op2>.";
+            return nullptr;
+        }
+        return std::make_shared<AddCommand>(pid, args[0], args[1], args[2]);
     }
     if (ukw == "SUBTRACT" || ukw == "SUB") {
         auto args = splitArgs(rest);
-        std::string var = (args.size() > 0) ? args[0] : "res";
-        std::string op1 = (args.size() > 1) ? args[1] : "0";
-        std::string op2 = (args.size() > 2) ? args[2] : "0";
-        return std::make_shared<SubtractCommand>(pid, var, op1, op2);
+        if (args.size() < 3) {
+            outError = "SUBTRACT requires 3 arguments: SUBTRACT <dest> <op1> <op2>.";
+            return nullptr;
+        }
+        return std::make_shared<SubtractCommand>(pid, args[0], args[1], args[2]);
     }
     if (ukw == "SLEEP") {
-        int ticks = 1;
-        try {
-            ticks = std::max(0, std::stoi(rest));
-        } catch (...) {
-            ticks = 1;
+        if (rest.empty()) {
+            outError = "SLEEP requires a tick count.";
+            return nullptr;
         }
-        return std::make_shared<SleepCommand>(pid, ticks);
+        try {
+            size_t pos = 0;
+            const int ticks = std::stoi(rest, &pos);
+            if (pos != rest.size() || ticks < 0) {
+                outError = "Invalid tick count in SLEEP: " + rest;
+                return nullptr;
+            }
+            return std::make_shared<SleepCommand>(pid, ticks, std::move(clock));
+        } catch (...) {
+            outError = "Invalid tick count in SLEEP: " + rest;
+            return nullptr;
+        }
     }
     if (ukw == "READ") {
         auto args = splitArgs(rest);
-        std::string dest = (args.size() > 0) ? args[0] : "var";
-        std::string addr = (args.size() > 1) ? args[1] : "0x0";
-        return std::make_shared<ReadCommand>(pid, dest, addr, memMgr);
+        if (args.size() < 2) {
+            outError = "READ requires 2 arguments: READ <var> <hex_address>.";
+            return nullptr;
+        }
+        return std::make_shared<ReadCommand>(pid, args[0], args[1], std::move(memMgr));
     }
     if (ukw == "WRITE") {
         auto args = splitArgs(rest);
-        std::string addr = (args.size() > 0) ? args[0] : "0x0";
-        std::string val = (args.size() > 1) ? args[1] : "0";
-        return std::make_shared<WriteCommand>(pid, addr, val, memMgr);
+        if (args.size() < 2) {
+            outError = "WRITE requires 2 arguments: WRITE <hex_address> <value>.";
+            return nullptr;
+        }
+        return std::make_shared<WriteCommand>(pid, args[0], args[1], std::move(memMgr));
     }
     if (ukw == "FOR") {
+        if (depth >= 3) {
+            outError = "FOR loop nesting depth exceeded (max 3).";
+            return nullptr;
+        }
         auto args = splitArgs(rest);
         std::string bodyStr;
-        int repeats = 2;
+        int repeats = -1;
         for (const auto& arg : args) {
             if (!arg.empty() && (arg.front() == '[' || arg.front() == '(')) {
                 bodyStr = arg;
@@ -433,8 +468,8 @@ std::shared_ptr<ICommand> CommandGenerator::parseSingleInstruction(
                 try {
                     size_t pos = 0;
                     int parsed = std::stoi(arg, &pos);
-                    if (pos == arg.size()) {
-                        repeats = std::max(0, parsed);
+                    if (pos == arg.size() && parsed >= 0) {
+                        repeats = parsed;
                     } else if (bodyStr.empty()) {
                         bodyStr = arg;
                     }
@@ -446,20 +481,27 @@ std::shared_ptr<ICommand> CommandGenerator::parseSingleInstruction(
         if (bodyStr.size() >= 2 && bodyStr.front() == '[' && bodyStr.back() == ']') {
             bodyStr = bodyStr.substr(1, bodyStr.size() - 2);
         }
+        if (bodyStr.empty() || repeats < 0) {
+            outError = "FOR requires [<instructions>] and iteration count.";
+            return nullptr;
+        }
 
         std::vector<std::shared_ptr<ICommand>> subCmds;
-        if (depth < 3) {
-            auto subInstructions = splitSemicolonInstructions(bodyStr);
-            for (const auto& subIns : subInstructions) {
-                auto subCmd = parseSingleInstruction(pid, subIns, memMgr, depth + 1);
-                if (subCmd) {
-                    subCmds.push_back(subCmd);
-                }
+        auto subInstructions = splitSemicolonInstructions(bodyStr);
+        if (subInstructions.empty()) {
+            outError = "FOR body cannot be empty.";
+            return nullptr;
+        }
+        for (const auto& subIns : subInstructions) {
+            auto subCmd = parseSingleInstruction(pid, subIns, memMgr, clock, depth + 1, outError);
+            if (!subCmd) {
+                return nullptr;
             }
+            subCmds.push_back(std::move(subCmd));
         }
         return std::make_shared<ForCommand>(pid, repeats, std::move(subCmds));
     }
 
-    // Fallback
-    return std::make_shared<PrintCommand>(pid, instrStr);
+    outError = "Invalid command: unknown instruction '" + ukw + "'.";
+    return nullptr;
 }

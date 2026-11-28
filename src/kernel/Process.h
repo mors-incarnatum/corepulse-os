@@ -1,15 +1,31 @@
 #pragma once
 
-#include "ICommand.h"
-#include "PCB.h"
-#include "SymbolTable.h"
-#include "../controller/KernelSnapshots.h"
+#include "kernel/ICommand.h"
+#include "kernel/PCB.h"
+#include "kernel/SymbolTable.h"
 
 #include <cstdint>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
+
+struct ProcessStateSnapshot {
+    int          pid                 = 0;
+    std::string  name;
+    ProcessState state               = ProcessState::NEW;
+    int          coreId              = -1;
+    int          currentLine         = 0;
+    int          totalLines          = 0;
+    uint32_t     memorySize          = 0;
+    bool         inMemory            = false;
+    uint64_t     wakeUpTick          = 0;
+    std::string  creationTime;
+    std::string  finishedTime;
+    bool         hasMemoryError      = false;
+    std::string  memoryErrorTime;
+    std::string  memoryErrorAddress;
+};
 
 class Process : public std::enable_shared_from_this<Process> {
 public:
@@ -18,7 +34,7 @@ public:
     Process(const Process&) = delete;
     Process& operator=(const Process&) = delete;
 
-    // Identity & Timestamps (returned by value for thread safety)
+    // Identity & Timestamps
     int         pid()          const noexcept;
     std::string name()         const;
     std::string creationTime() const;
@@ -27,6 +43,7 @@ public:
 
     // State Management
     ProcessState state() const;
+    bool         isTerminatedOrFaulted() const;
     void         setState(ProcessState s);
     void         forceTerminate(const std::string& reason = "");
 
@@ -48,7 +65,7 @@ public:
     bool     isInMemory() const;
     void     setInMemory(bool v);
 
-    // Memory Access Violation Tracking (thread-safe value returns)
+    // Memory Access Violation Tracking
     bool        hasMemoryError() const;
     void        setMemoryError(bool v);
     std::string memoryErrorTime() const;
@@ -60,6 +77,7 @@ public:
     // Instructions
     void                      addInstruction(std::shared_ptr<ICommand> cmd);
     std::shared_ptr<ICommand> currentInstruction() const;
+    void                      releaseInstructions();
 
     // Symbol Table & Output Log
     SymbolTable&             getSymbolTable() noexcept { return symbolTable_; }
@@ -67,10 +85,8 @@ public:
     void                     appendOutput(const std::string& text);
     std::vector<std::string> outputLog() const;
 
-    // Atomic Snapshot for UI / Reports
-    ProcessSnapshot captureSnapshot(uint32_t residentBytes = 0,
-                                    uint32_t residentPages = 0,
-                                    uint32_t totalPages = 0) const;
+    // Pure Kernel Snapshot
+    ProcessStateSnapshot captureStateSnapshot() const;
 
 private:
     PCB                                    pcb_;

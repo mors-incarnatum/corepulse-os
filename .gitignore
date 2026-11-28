@@ -361,3 +361,9 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# CorePulse OS build & runtime artifacts
+build/
+csopesy-backing-store.txt
+csopesy-log.txt
+imgui.ini

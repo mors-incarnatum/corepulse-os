@@ -1,7 +1,10 @@
 #pragma once
 
-#include "../imgui.h"
+#include <imgui.h>
 #include <string>
+
+class OSKernelController;
+class UIManager;
 
 enum class WindowLayer : int {
     Background  = 0, // Desktop wallpaper & desktop icons
@@ -36,8 +39,14 @@ private:
 
 class AWindow {
 public:
-    explicit AWindow(std::string name, WindowLayer layer = WindowLayer::Workspace)
-        : windowName_(std::move(name)), layer_(layer) {}
+    AWindow(std::string name,
+            WindowLayer layer,
+            OSKernelController& controller,
+            UIManager& uiManager)
+        : windowName_(std::move(name)),
+          layer_(layer),
+          controller_(controller),
+          uiManager_(uiManager) {}
 
     virtual ~AWindow() = default;
 
@@ -76,8 +85,10 @@ protected:
         }
     }
 
-    std::string windowName_;
-    WindowLayer layer_        = WindowLayer::Workspace;
-    bool        isVisible_    = false;
-    bool        pendingFocus_ = false;
+    std::string         windowName_;
+    WindowLayer         layer_        = WindowLayer::Workspace;
+    OSKernelController& controller_;
+    UIManager&          uiManager_;
+    bool                isVisible_    = false;
+    bool                pendingFocus_ = false;
 };

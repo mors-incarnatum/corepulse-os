@@ -1,14 +1,6 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
-    <ProjectConfiguration Include="Debug|Win32">
-      <Configuration>Debug</Configuration>
-      <Platform>Win32</Platform>
-    </ProjectConfiguration>
-    <ProjectConfiguration Include="Release|Win32">
-      <Configuration>Release</Configuration>
-      <Platform>Win32</Platform>
-    </ProjectConfiguration>
     <ProjectConfiguration Include="Debug|x64">
       <Configuration>Debug</Configuration>
       <Platform>x64</Platform>
@@ -26,19 +18,6 @@
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
-    <ConfigurationType>Application</ConfigurationType>
-    <UseDebugLibraries>true</UseDebugLibraries>
-    <PlatformToolset>v145</PlatformToolset>
-    <CharacterSet>Unicode</CharacterSet>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
-    <ConfigurationType>Application</ConfigurationType>
-    <UseDebugLibraries>false</UseDebugLibraries>
-    <PlatformToolset>v145</PlatformToolset>
-    <WholeProgramOptimization>true</WholeProgramOptimization>
-    <CharacterSet>Unicode</CharacterSet>
-  </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
     <UseDebugLibraries>true</UseDebugLibraries>
@@ -57,12 +36,6 @@
   </ImportGroup>
   <ImportGroup Label="Shared">
   </ImportGroup>
-  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
-    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
-  </ImportGroup>
-  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
-    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
-  </ImportGroup>
   <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
@@ -70,59 +43,28 @@
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
-    <LinkIncremental>true</LinkIncremental>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
-    <LinkIncremental>false</LinkIncremental>
-  </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <LinkIncremental>true</LinkIncremental>
+    <OutDir>$(ProjectDir)x64\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)build\intermediate\$(Configuration)\</IntDir>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <LinkIncremental>false</LinkIncremental>
+    <OutDir>$(ProjectDir)x64\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)build\intermediate\$(Configuration)\</IntDir>
   </PropertyGroup>
-  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
-    <ClCompile>
-      <WarningLevel>Level3</WarningLevel>
-      <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <ConformanceMode>true</ConformanceMode>
-      <LanguageStandard>stdcpp20</LanguageStandard>
-    </ClCompile>
-    <Link>
-      <SubSystem>Console</SubSystem>
-      <GenerateDebugInformation>true</GenerateDebugInformation>
-    </Link>
-  </ItemDefinitionGroup>
-  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
-    <ClCompile>
-      <WarningLevel>Level3</WarningLevel>
-      <FunctionLevelLinking>true</FunctionLevelLinking>
-      <IntrinsicFunctions>true</IntrinsicFunctions>
-      <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <ConformanceMode>true</ConformanceMode>
-      <LanguageStandard>stdcpp20</LanguageStandard>
-    </ClCompile>
-    <Link>
-      <SubSystem>Console</SubSystem>
-      <GenerateDebugInformation>true</GenerateDebugInformation>
-      <EnableCOMDATFolding>true</EnableCOMDATFolding>
-      <OptimizeReferences>true</OptimizeReferences>
-    </Link>
-  </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_DEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)controller;$(ProjectDir)ui;$(ProjectDir)vendor\glfw\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)src;$(ProjectDir)vendor\imgui;$(ProjectDir)vendor\stb;$(ProjectDir)vendor\glfw\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
-      <SubSystem>Console</SubSystem>
+      <SubSystem>Windows</SubSystem>
+      <EntryPointSymbol>mainCRTStartup</EntryPointSymbol>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalLibraryDirectories>$(ProjectDir)vendor\glfw\lib-vc2022;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <AdditionalDependencies>glfw3.lib;opengl32.lib;gdi32.lib;user32.lib;shell32.lib;%(AdditionalDependencies)</AdditionalDependencies>
@@ -135,13 +77,14 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>NDEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)controller;$(ProjectDir)ui;$(ProjectDir)vendor\glfw\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)src;$(ProjectDir)vendor\imgui;$(ProjectDir)vendor\stb;$(ProjectDir)vendor\glfw\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
-      <SubSystem>Console</SubSystem>
+      <SubSystem>Windows</SubSystem>
+      <EntryPointSymbol>mainCRTStartup</EntryPointSymbol>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
@@ -150,83 +93,95 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="main.cpp" />
-    <ClCompile Include="imgui.cpp" />
-    <ClCompile Include="imgui_draw.cpp" />
-    <ClCompile Include="imgui_impl_glfw.cpp" />
-    <ClCompile Include="imgui_impl_opengl3.cpp" />
-    <ClCompile Include="imgui_tables.cpp" />
-    <ClCompile Include="imgui_widgets.cpp" />
-    <ClCompile Include="kernel\CommandGenerator.cpp" />
-    <ClCompile Include="kernel\Commands.cpp" />
-    <ClCompile Include="kernel\ConfigHandler.cpp" />
-    <ClCompile Include="kernel\GlobalClock.cpp" />
-    <ClCompile Include="kernel\MemoryManager.cpp" />
-    <ClCompile Include="kernel\PCB.cpp" />
-    <ClCompile Include="kernel\Process.cpp" />
-    <ClCompile Include="kernel\ProcessManager.cpp" />
-    <ClCompile Include="kernel\Scheduler.cpp" />
-    <ClCompile Include="kernel\SchedulerFCFS.cpp" />
-    <ClCompile Include="kernel\SchedulerRR.cpp" />
-    <ClCompile Include="kernel\SymbolTable.cpp" />
-    <ClCompile Include="controller\OSKernelController.cpp" />
-    <ClCompile Include="ui\BIOSBootWindow.cpp" />
-    <ClCompile Include="ui\ConfigWindow.cpp" />
-    <ClCompile Include="ui\Desktop.cpp" />
-    <ClCompile Include="ui\GLTexture.cpp" />
-    <ClCompile Include="ui\GUIApplication.cpp" />
-    <ClCompile Include="ui\MemoryExplorerWindow.cpp" />
-    <ClCompile Include="ui\ProcessWindow.cpp" />
-    <ClCompile Include="ui\SearchWindow.cpp" />
-    <ClCompile Include="ui\StartMenu.cpp" />
-    <ClCompile Include="ui\TaskManagerUI.cpp" />
-    <ClCompile Include="ui\Taskbar.cpp" />
-    <ClCompile Include="ui\TerminalWindow.cpp" />
-    <ClCompile Include="ui\UIConfig.cpp" />
-    <ClCompile Include="ui\UIManager.cpp" />
+    <ClCompile Include="src\main.cpp" />
+    <ClCompile Include="src\common\PathResolver.cpp" />
+    <ClCompile Include="src\kernel\BackingStoreLogger.cpp" />
+    <ClCompile Include="src\kernel\CommandGenerator.cpp" />
+    <ClCompile Include="src\kernel\Commands.cpp" />
+    <ClCompile Include="src\kernel\ConfigLoader.cpp" />
+    <ClCompile Include="src\kernel\GlobalClock.cpp" />
+    <ClCompile Include="src\kernel\KernelContext.cpp" />
+    <ClCompile Include="src\kernel\MemoryManager.cpp" />
+    <ClCompile Include="src\kernel\PCB.cpp" />
+    <ClCompile Include="src\kernel\Process.cpp" />
+    <ClCompile Include="src\kernel\ProcessManager.cpp" />
+    <ClCompile Include="src\kernel\Scheduler.cpp" />
+    <ClCompile Include="src\kernel\SchedulerFCFS.cpp" />
+    <ClCompile Include="src\kernel\SchedulerRR.cpp" />
+    <ClCompile Include="src\kernel\SymbolTable.cpp" />
+    <ClCompile Include="src\controller\CliCommandParser.cpp" />
+    <ClCompile Include="src\controller\OSKernelController.cpp" />
+    <ClCompile Include="src\controller\ReportFormatter.cpp" />
+    <ClCompile Include="src\ui\BIOSBootWindow.cpp" />
+    <ClCompile Include="src\ui\ConfigWindow.cpp" />
+    <ClCompile Include="src\ui\Desktop.cpp" />
+    <ClCompile Include="src\ui\GLTexture.cpp" />
+    <ClCompile Include="src\ui\GUIApplication.cpp" />
+    <ClCompile Include="src\ui\MemoryExplorerWindow.cpp" />
+    <ClCompile Include="src\ui\ProcessWindow.cpp" />
+    <ClCompile Include="src\ui\SearchWindow.cpp" />
+    <ClCompile Include="src\ui\StartMenu.cpp" />
+    <ClCompile Include="src\ui\TaskManagerUI.cpp" />
+    <ClCompile Include="src\ui\Taskbar.cpp" />
+    <ClCompile Include="src\ui\TerminalWindow.cpp" />
+    <ClCompile Include="src\ui\TextureCache.cpp" />
+    <ClCompile Include="src\ui\UIManager.cpp" />
+    <ClCompile Include="vendor\imgui\imgui.cpp" />
+    <ClCompile Include="vendor\imgui\imgui_draw.cpp" />
+    <ClCompile Include="vendor\imgui\imgui_impl_glfw.cpp" />
+    <ClCompile Include="vendor\imgui\imgui_impl_opengl3.cpp" />
+    <ClCompile Include="vendor\imgui\imgui_tables.cpp" />
+    <ClCompile Include="vendor\imgui\imgui_widgets.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="imconfig.h" />
-    <ClInclude Include="imgui.h" />
-    <ClInclude Include="imgui_impl_glfw.h" />
-    <ClInclude Include="imgui_impl_opengl3.h" />
-    <ClInclude Include="imgui_impl_opengl3_loader.h" />
-    <ClInclude Include="imgui_internal.h" />
-    <ClInclude Include="imstb_rectpack.h" />
-    <ClInclude Include="imstb_textedit.h" />
-    <ClInclude Include="imstb_truetype.h" />
-    <ClInclude Include="stb_image.h" />
-    <ClInclude Include="kernel\CommandGenerator.h" />
-    <ClInclude Include="kernel\Commands.h" />
-    <ClInclude Include="kernel\ConfigHandler.h" />
-    <ClInclude Include="kernel\GlobalClock.h" />
-    <ClInclude Include="kernel\ICommand.h" />
-    <ClInclude Include="kernel\MemoryManager.h" />
-    <ClInclude Include="kernel\PCB.h" />
-    <ClInclude Include="kernel\Process.h" />
-    <ClInclude Include="kernel\ProcessManager.h" />
-    <ClInclude Include="kernel\Scheduler.h" />
-    <ClInclude Include="kernel\SchedulerFCFS.h" />
-    <ClInclude Include="kernel\SchedulerRR.h" />
-    <ClInclude Include="kernel\SymbolTable.h" />
-    <ClInclude Include="kernel\TimeUtils.h" />
-    <ClInclude Include="controller\KernelSnapshots.h" />
-    <ClInclude Include="controller\OSKernelController.h" />
-    <ClInclude Include="ui\AWindow.h" />
-    <ClInclude Include="ui\BIOSBootWindow.h" />
-    <ClInclude Include="ui\ConfigWindow.h" />
-    <ClInclude Include="ui\Desktop.h" />
-    <ClInclude Include="ui\GLTexture.h" />
-    <ClInclude Include="ui\GUIApplication.h" />
-    <ClInclude Include="ui\MemoryExplorerWindow.h" />
-    <ClInclude Include="ui\ProcessWindow.h" />
-    <ClInclude Include="ui\SearchWindow.h" />
-    <ClInclude Include="ui\StartMenu.h" />
-    <ClInclude Include="ui\TaskManagerUI.h" />
-    <ClInclude Include="ui\Taskbar.h" />
-    <ClInclude Include="ui\TerminalWindow.h" />
-    <ClInclude Include="ui\UIConfig.h" />
-    <ClInclude Include="ui\UIManager.h" />
+    <ClInclude Include="src\common\ConfigTypes.h" />
+    <ClInclude Include="src\common\PathResolver.h" />
+    <ClInclude Include="src\common\StringUtils.h" />
+    <ClInclude Include="src\common\TimeUtils.h" />
+    <ClInclude Include="src\kernel\BackingStoreLogger.h" />
+    <ClInclude Include="src\kernel\CommandGenerator.h" />
+    <ClInclude Include="src\kernel\Commands.h" />
+    <ClInclude Include="src\kernel\ConfigLoader.h" />
+    <ClInclude Include="src\kernel\GlobalClock.h" />
+    <ClInclude Include="src\kernel\ICommand.h" />
+    <ClInclude Include="src\kernel\KernelContext.h" />
+    <ClInclude Include="src\kernel\MemoryManager.h" />
+    <ClInclude Include="src\kernel\PCB.h" />
+    <ClInclude Include="src\kernel\Process.h" />
+    <ClInclude Include="src\kernel\ProcessManager.h" />
+    <ClInclude Include="src\kernel\Scheduler.h" />
+    <ClInclude Include="src\kernel\SchedulerFCFS.h" />
+    <ClInclude Include="src\kernel\SchedulerRR.h" />
+    <ClInclude Include="src\kernel\SymbolTable.h" />
+    <ClInclude Include="src\controller\CliCommandParser.h" />
+    <ClInclude Include="src\controller\KernelSnapshots.h" />
+    <ClInclude Include="src\controller\OSKernelController.h" />
+    <ClInclude Include="src\controller\ReportFormatter.h" />
+    <ClInclude Include="src\ui\AWindow.h" />
+    <ClInclude Include="src\ui\BIOSBootWindow.h" />
+    <ClInclude Include="src\ui\ConfigWindow.h" />
+    <ClInclude Include="src\ui\Desktop.h" />
+    <ClInclude Include="src\ui\GLTexture.h" />
+    <ClInclude Include="src\ui\GUIApplication.h" />
+    <ClInclude Include="src\ui\MemoryExplorerWindow.h" />
+    <ClInclude Include="src\ui\ProcessWindow.h" />
+    <ClInclude Include="src\ui\SearchWindow.h" />
+    <ClInclude Include="src\ui\StartMenu.h" />
+    <ClInclude Include="src\ui\TaskManagerUI.h" />
+    <ClInclude Include="src\ui\Taskbar.h" />
+    <ClInclude Include="src\ui\TerminalWindow.h" />
+    <ClInclude Include="src\ui\TextureCache.h" />
+    <ClInclude Include="src\ui\UIManager.h" />
+    <ClInclude Include="vendor\imgui\imconfig.h" />
+    <ClInclude Include="vendor\imgui\imgui.h" />
+    <ClInclude Include="vendor\imgui\imgui_impl_glfw.h" />
+    <ClInclude Include="vendor\imgui\imgui_impl_opengl3.h" />
+    <ClInclude Include="vendor\imgui\imgui_impl_opengl3_loader.h" />
+    <ClInclude Include="vendor\imgui\imgui_internal.h" />
+    <ClInclude Include="vendor\imgui\imstb_rectpack.h" />
+    <ClInclude Include="vendor\imgui\imstb_textedit.h" />
+    <ClInclude Include="vendor\imgui\imstb_truetype.h" />
+    <ClInclude Include="vendor\stb\stb_image.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionSettings">

@@ -1,12 +1,12 @@
 #pragma once
 
-#include "AWindow.h"
-#include "../kernel/ConfigHandler.h"
+#include "common/ConfigTypes.h"
+#include "ui/AWindow.h"
 #include <chrono>
 
 class BIOSBootWindow : public AWindow {
 public:
-    BIOSBootWindow();
+    BIOSBootWindow(OSKernelController& controller, UIManager& uiManager);
     void update(float deltaSeconds) override;
     void draw() override;
 

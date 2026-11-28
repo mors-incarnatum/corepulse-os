@@ -1,11 +1,11 @@
 #pragma once
 
-#include "AWindow.h"
+#include "ui/AWindow.h"
 #include <array>
 
 class SearchWindow : public AWindow {
 public:
-    SearchWindow();
+    SearchWindow(OSKernelController& controller, UIManager& uiManager);
     void draw() override;
 
 private:

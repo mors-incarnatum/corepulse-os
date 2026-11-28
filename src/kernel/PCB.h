@@ -1,33 +1,15 @@
 #pragma once
 
+#include "common/ConfigTypes.h"
 #include <cstdint>
+#include <deque>
 #include <string>
 #include <vector>
 
-// Canonical process lifecycle states shared across Kernel, Controller, and GUI
-enum class ProcessState {
-    NEW,
-    READY,
-    RUNNING,
-    WAITING,
-    TERMINATED,
-    MEMORY_ERROR
-};
-
-inline const char* processStateToString(ProcessState state) noexcept {
-    switch (state) {
-        case ProcessState::NEW:          return "New";
-        case ProcessState::READY:        return "Ready";
-        case ProcessState::RUNNING:      return "Running";
-        case ProcessState::WAITING:      return "Waiting";
-        case ProcessState::TERMINATED:   return "Terminated";
-        case ProcessState::MEMORY_ERROR: return "Memory Error";
-        default:                         return "Unknown";
-    }
-}
-
 class PCB {
 public:
+    static constexpr size_t MAX_OUTPUT_LINES = 1000;
+
     PCB(int pid, const std::string& name);
 
     // Identity & Accounting
@@ -37,14 +19,16 @@ public:
     const std::string& finishedTime() const noexcept { return finishedTime_; }
     void               setFinishedTime();
 
-    // Process State
+    // Process State (guards terminal states against stale revival)
     ProcessState       state()        const noexcept { return state_; }
-    void               setState(ProcessState s) noexcept { state_ = s; }
+    void               setState(ProcessState s) noexcept;
 
-    // Program Counter
+    // Program Counter & Instruction Count
     int                currentLine()  const noexcept { return currentLine_; }
     void               setCurrentLine(int line) noexcept { currentLine_ = line; }
     void               advanceLine() noexcept { ++currentLine_; }
+    int                totalLines()   const noexcept { return totalLines_; }
+    void               setTotalLines(int total) noexcept { totalLines_ = total; }
 
     // Scheduling Information
     int                coreId()       const noexcept { return coreId_; }
@@ -66,9 +50,9 @@ public:
     const std::string& memoryErrorAddress()      const noexcept { return memoryErrorAddress_; }
     void               setMemoryErrorAddress(const std::string& a) { memoryErrorAddress_ = a; }
 
-    // I/O Log
-    void                            appendOutput(const std::string& text);
-    const std::vector<std::string>& outputLog() const noexcept { return outputLog_; }
+    // Bounded I/O Log
+    void                   appendOutput(const std::string& text);
+    std::vector<std::string> outputLogCopy() const;
 
 private:
     int                      pid_;
@@ -77,6 +61,7 @@ private:
     std::string              finishedTime_;
     ProcessState             state_       = ProcessState::NEW;
     int                      currentLine_ = 0;
+    int                      totalLines_  = 0;
     int                      coreId_      = -1;
     uint64_t                 wakeUpTick_  = 0;
 
@@ -86,5 +71,5 @@ private:
     std::string              memoryErrorTime_;
     std::string              memoryErrorAddress_;
 
-    std::vector<std::string> outputLog_;
+    std::deque<std::string>  outputLog_;
 };

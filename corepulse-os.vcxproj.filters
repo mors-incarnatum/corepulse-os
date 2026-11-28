@@ -3,7 +3,9 @@
   <ItemGroup>
     <Filter Include="Source Files">
       <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
-      <Extensions>cpp;c;cc;cxx;c++;cppm;ixx;def;odl;idl;hpj;bat;asm;asmx</Extensions>
+    </Filter>
+    <Filter Include="Source Files\common">
+      <UniqueIdentifier>{11111111-2222-3333-4444-555555555550}</UniqueIdentifier>
     </Filter>
     <Filter Include="Source Files\kernel">
       <UniqueIdentifier>{11111111-2222-3333-4444-555555555551}</UniqueIdentifier>
@@ -14,9 +16,14 @@
     <Filter Include="Source Files\ui">
       <UniqueIdentifier>{11111111-2222-3333-4444-555555555553}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\vendor">
+      <UniqueIdentifier>{11111111-2222-3333-4444-555555555554}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Header Files">
       <UniqueIdentifier>{93995380-89BD-4b04-88EB-625FBE52EBFB}</UniqueIdentifier>
-      <Extensions>h;hh;hpp;hxx;h++;hm;inl;inc;ipp;xsd</Extensions>
+    </Filter>
+    <Filter Include="Header Files\common">
+      <UniqueIdentifier>{22222222-3333-4444-5555-666666666660}</UniqueIdentifier>
     </Filter>
     <Filter Include="Header Files\kernel">
       <UniqueIdentifier>{22222222-3333-4444-5555-666666666661}</UniqueIdentifier>
@@ -27,238 +34,273 @@
     <Filter Include="Header Files\ui">
       <UniqueIdentifier>{22222222-3333-4444-5555-666666666663}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Resource Files">
-      <UniqueIdentifier>{67DA6AB6-F800-4c08-8B7A-83BB121AAD01}</UniqueIdentifier>
-      <Extensions>rc;ico;cur;bmp;dlg;rc2;rct;bin;rgs;gif;jpg;jpeg;jpe;resx;tiff;tif;png;wav;mfcribbon-ms</Extensions>
+    <Filter Include="Header Files\vendor">
+      <UniqueIdentifier>{22222222-3333-4444-5555-666666666664}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="main.cpp">
+    <ClCompile Include="src\main.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="imgui.cpp">
-      <Filter>Source Files</Filter>
+    <ClCompile Include="src\common\PathResolver.cpp">
+      <Filter>Source Files\common</Filter>
     </ClCompile>
-    <ClCompile Include="imgui_draw.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="imgui_impl_glfw.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="imgui_impl_opengl3.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="imgui_tables.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="imgui_widgets.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="kernel\CommandGenerator.cpp">
+    <ClCompile Include="src\kernel\BackingStoreLogger.cpp">
       <Filter>Source Files\kernel</Filter>
     </ClCompile>
-    <ClCompile Include="kernel\Commands.cpp">
+    <ClCompile Include="src\kernel\CommandGenerator.cpp">
       <Filter>Source Files\kernel</Filter>
     </ClCompile>
-    <ClCompile Include="kernel\ConfigHandler.cpp">
+    <ClCompile Include="src\kernel\Commands.cpp">
       <Filter>Source Files\kernel</Filter>
     </ClCompile>
-    <ClCompile Include="kernel\GlobalClock.cpp">
+    <ClCompile Include="src\kernel\ConfigLoader.cpp">
       <Filter>Source Files\kernel</Filter>
     </ClCompile>
-    <ClCompile Include="kernel\MemoryManager.cpp">
+    <ClCompile Include="src\kernel\GlobalClock.cpp">
       <Filter>Source Files\kernel</Filter>
     </ClCompile>
-    <ClCompile Include="kernel\PCB.cpp">
+    <ClCompile Include="src\kernel\KernelContext.cpp">
       <Filter>Source Files\kernel</Filter>
     </ClCompile>
-    <ClCompile Include="kernel\Process.cpp">
+    <ClCompile Include="src\kernel\MemoryManager.cpp">
       <Filter>Source Files\kernel</Filter>
     </ClCompile>
-    <ClCompile Include="kernel\ProcessManager.cpp">
+    <ClCompile Include="src\kernel\PCB.cpp">
       <Filter>Source Files\kernel</Filter>
     </ClCompile>
-    <ClCompile Include="kernel\Scheduler.cpp">
+    <ClCompile Include="src\kernel\Process.cpp">
       <Filter>Source Files\kernel</Filter>
     </ClCompile>
-    <ClCompile Include="kernel\SchedulerFCFS.cpp">
+    <ClCompile Include="src\kernel\ProcessManager.cpp">
       <Filter>Source Files\kernel</Filter>
     </ClCompile>
-    <ClCompile Include="kernel\SchedulerRR.cpp">
+    <ClCompile Include="src\kernel\Scheduler.cpp">
       <Filter>Source Files\kernel</Filter>
     </ClCompile>
-    <ClCompile Include="kernel\SymbolTable.cpp">
+    <ClCompile Include="src\kernel\SchedulerFCFS.cpp">
       <Filter>Source Files\kernel</Filter>
     </ClCompile>
-    <ClCompile Include="controller\OSKernelController.cpp">
+    <ClCompile Include="src\kernel\SchedulerRR.cpp">
+      <Filter>Source Files\kernel</Filter>
+    </ClCompile>
+    <ClCompile Include="src\kernel\SymbolTable.cpp">
+      <Filter>Source Files\kernel</Filter>
+    </ClCompile>
+    <ClCompile Include="src\controller\CliCommandParser.cpp">
       <Filter>Source Files\controller</Filter>
     </ClCompile>
-    <ClCompile Include="ui\BIOSBootWindow.cpp">
+    <ClCompile Include="src\controller\OSKernelController.cpp">
+      <Filter>Source Files\controller</Filter>
+    </ClCompile>
+    <ClCompile Include="src\controller\ReportFormatter.cpp">
+      <Filter>Source Files\controller</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ui\BIOSBootWindow.cpp">
       <Filter>Source Files\ui</Filter>
     </ClCompile>
-    <ClCompile Include="ui\ConfigWindow.cpp">
+    <ClCompile Include="src\ui\ConfigWindow.cpp">
       <Filter>Source Files\ui</Filter>
     </ClCompile>
-    <ClCompile Include="ui\Desktop.cpp">
+    <ClCompile Include="src\ui\Desktop.cpp">
       <Filter>Source Files\ui</Filter>
     </ClCompile>
-    <ClCompile Include="ui\GLTexture.cpp">
+    <ClCompile Include="src\ui\GLTexture.cpp">
       <Filter>Source Files\ui</Filter>
     </ClCompile>
-    <ClCompile Include="ui\GUIApplication.cpp">
+    <ClCompile Include="src\ui\GUIApplication.cpp">
       <Filter>Source Files\ui</Filter>
     </ClCompile>
-    <ClCompile Include="ui\MemoryExplorerWindow.cpp">
+    <ClCompile Include="src\ui\MemoryExplorerWindow.cpp">
       <Filter>Source Files\ui</Filter>
     </ClCompile>
-    <ClCompile Include="ui\ProcessWindow.cpp">
+    <ClCompile Include="src\ui\ProcessWindow.cpp">
       <Filter>Source Files\ui</Filter>
     </ClCompile>
-    <ClCompile Include="ui\SearchWindow.cpp">
+    <ClCompile Include="src\ui\SearchWindow.cpp">
       <Filter>Source Files\ui</Filter>
     </ClCompile>
-    <ClCompile Include="ui\StartMenu.cpp">
+    <ClCompile Include="src\ui\StartMenu.cpp">
       <Filter>Source Files\ui</Filter>
     </ClCompile>
-    <ClCompile Include="ui\TaskManagerUI.cpp">
+    <ClCompile Include="src\ui\TaskManagerUI.cpp">
       <Filter>Source Files\ui</Filter>
     </ClCompile>
-    <ClCompile Include="ui\Taskbar.cpp">
+    <ClCompile Include="src\ui\Taskbar.cpp">
       <Filter>Source Files\ui</Filter>
     </ClCompile>
-    <ClCompile Include="ui\TerminalWindow.cpp">
+    <ClCompile Include="src\ui\TerminalWindow.cpp">
       <Filter>Source Files\ui</Filter>
     </ClCompile>
-    <ClCompile Include="ui\UIConfig.cpp">
+    <ClCompile Include="src\ui\TextureCache.cpp">
       <Filter>Source Files\ui</Filter>
     </ClCompile>
-    <ClCompile Include="ui\UIManager.cpp">
+    <ClCompile Include="src\ui\UIManager.cpp">
       <Filter>Source Files\ui</Filter>
+    </ClCompile>
+    <ClCompile Include="vendor\imgui\imgui.cpp">
+      <Filter>Source Files\vendor</Filter>
+    </ClCompile>
+    <ClCompile Include="vendor\imgui\imgui_draw.cpp">
+      <Filter>Source Files\vendor</Filter>
+    </ClCompile>
+    <ClCompile Include="vendor\imgui\imgui_impl_glfw.cpp">
+      <Filter>Source Files\vendor</Filter>
+    </ClCompile>
+    <ClCompile Include="vendor\imgui\imgui_impl_opengl3.cpp">
+      <Filter>Source Files\vendor</Filter>
+    </ClCompile>
+    <ClCompile Include="vendor\imgui\imgui_tables.cpp">
+      <Filter>Source Files\vendor</Filter>
+    </ClCompile>
+    <ClCompile Include="vendor\imgui\imgui_widgets.cpp">
+      <Filter>Source Files\vendor</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="imconfig.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\common\ConfigTypes.h">
+      <Filter>Header Files\common</Filter>
     </ClInclude>
-    <ClInclude Include="imgui.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\common\PathResolver.h">
+      <Filter>Header Files\common</Filter>
     </ClInclude>
-    <ClInclude Include="imgui_impl_glfw.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\common\StringUtils.h">
+      <Filter>Header Files\common</Filter>
     </ClInclude>
-    <ClInclude Include="imgui_impl_opengl3.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\common\TimeUtils.h">
+      <Filter>Header Files\common</Filter>
     </ClInclude>
-    <ClInclude Include="imgui_impl_opengl3_loader.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="imgui_internal.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="imstb_rectpack.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="imstb_textedit.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="imstb_truetype.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="stb_image.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="kernel\CommandGenerator.h">
+    <ClInclude Include="src\kernel\BackingStoreLogger.h">
       <Filter>Header Files\kernel</Filter>
     </ClInclude>
-    <ClInclude Include="kernel\Commands.h">
+    <ClInclude Include="src\kernel\CommandGenerator.h">
       <Filter>Header Files\kernel</Filter>
     </ClInclude>
-    <ClInclude Include="kernel\ConfigHandler.h">
+    <ClInclude Include="src\kernel\Commands.h">
       <Filter>Header Files\kernel</Filter>
     </ClInclude>
-    <ClInclude Include="kernel\GlobalClock.h">
+    <ClInclude Include="src\kernel\ConfigLoader.h">
       <Filter>Header Files\kernel</Filter>
     </ClInclude>
-    <ClInclude Include="kernel\ICommand.h">
+    <ClInclude Include="src\kernel\GlobalClock.h">
       <Filter>Header Files\kernel</Filter>
     </ClInclude>
-    <ClInclude Include="kernel\MemoryManager.h">
+    <ClInclude Include="src\kernel\ICommand.h">
       <Filter>Header Files\kernel</Filter>
     </ClInclude>
-    <ClInclude Include="kernel\PCB.h">
+    <ClInclude Include="src\kernel\KernelContext.h">
       <Filter>Header Files\kernel</Filter>
     </ClInclude>
-    <ClInclude Include="kernel\Process.h">
+    <ClInclude Include="src\kernel\MemoryManager.h">
       <Filter>Header Files\kernel</Filter>
     </ClInclude>
-    <ClInclude Include="kernel\ProcessManager.h">
+    <ClInclude Include="src\kernel\PCB.h">
       <Filter>Header Files\kernel</Filter>
     </ClInclude>
-    <ClInclude Include="kernel\Scheduler.h">
+    <ClInclude Include="src\kernel\Process.h">
       <Filter>Header Files\kernel</Filter>
     </ClInclude>
-    <ClInclude Include="kernel\SchedulerFCFS.h">
+    <ClInclude Include="src\kernel\ProcessManager.h">
       <Filter>Header Files\kernel</Filter>
     </ClInclude>
-    <ClInclude Include="kernel\SchedulerRR.h">
+    <ClInclude Include="src\kernel\Scheduler.h">
       <Filter>Header Files\kernel</Filter>
     </ClInclude>
-    <ClInclude Include="kernel\SymbolTable.h">
+    <ClInclude Include="src\kernel\SchedulerFCFS.h">
       <Filter>Header Files\kernel</Filter>
     </ClInclude>
-    <ClInclude Include="kernel\TimeUtils.h">
+    <ClInclude Include="src\kernel\SchedulerRR.h">
       <Filter>Header Files\kernel</Filter>
     </ClInclude>
-    <ClInclude Include="controller\KernelSnapshots.h">
+    <ClInclude Include="src\kernel\SymbolTable.h">
+      <Filter>Header Files\kernel</Filter>
+    </ClInclude>
+    <ClInclude Include="src\controller\CliCommandParser.h">
       <Filter>Header Files\controller</Filter>
     </ClInclude>
-    <ClInclude Include="controller\OSKernelController.h">
+    <ClInclude Include="src\controller\KernelSnapshots.h">
       <Filter>Header Files\controller</Filter>
     </ClInclude>
-    <ClInclude Include="ui\AWindow.h">
+    <ClInclude Include="src\controller\OSKernelController.h">
+      <Filter>Header Files\controller</Filter>
+    </ClInclude>
+    <ClInclude Include="src\controller\ReportFormatter.h">
+      <Filter>Header Files\controller</Filter>
+    </ClInclude>
+    <ClInclude Include="src\ui\AWindow.h">
       <Filter>Header Files\ui</Filter>
     </ClInclude>
-    <ClInclude Include="ui\BIOSBootWindow.h">
+    <ClInclude Include="src\ui\BIOSBootWindow.h">
       <Filter>Header Files\ui</Filter>
     </ClInclude>
-    <ClInclude Include="ui\ConfigWindow.h">
+    <ClInclude Include="src\ui\ConfigWindow.h">
       <Filter>Header Files\ui</Filter>
     </ClInclude>
-    <ClInclude Include="ui\Desktop.h">
+    <ClInclude Include="src\ui\Desktop.h">
       <Filter>Header Files\ui</Filter>
     </ClInclude>
-    <ClInclude Include="ui\GLTexture.h">
+    <ClInclude Include="src\ui\GLTexture.h">
       <Filter>Header Files\ui</Filter>
     </ClInclude>
-    <ClInclude Include="ui\GUIApplication.h">
+    <ClInclude Include="src\ui\GUIApplication.h">
       <Filter>Header Files\ui</Filter>
     </ClInclude>
-    <ClInclude Include="ui\MemoryExplorerWindow.h">
+    <ClInclude Include="src\ui\MemoryExplorerWindow.h">
       <Filter>Header Files\ui</Filter>
     </ClInclude>
-    <ClInclude Include="ui\ProcessWindow.h">
+    <ClInclude Include="src\ui\ProcessWindow.h">
       <Filter>Header Files\ui</Filter>
     </ClInclude>
-    <ClInclude Include="ui\SearchWindow.h">
+    <ClInclude Include="src\ui\SearchWindow.h">
       <Filter>Header Files\ui</Filter>
     </ClInclude>
-    <ClInclude Include="ui\StartMenu.h">
+    <ClInclude Include="src\ui\StartMenu.h">
       <Filter>Header Files\ui</Filter>
     </ClInclude>
-    <ClInclude Include="ui\TaskManagerUI.h">
+    <ClInclude Include="src\ui\TaskManagerUI.h">
       <Filter>Header Files\ui</Filter>
     </ClInclude>
-    <ClInclude Include="ui\Taskbar.h">
+    <ClInclude Include="src\ui\Taskbar.h">
       <Filter>Header Files\ui</Filter>
     </ClInclude>
-    <ClInclude Include="ui\TerminalWindow.h">
+    <ClInclude Include="src\ui\TerminalWindow.h">
       <Filter>Header Files\ui</Filter>
     </ClInclude>
-    <ClInclude Include="ui\UIConfig.h">
+    <ClInclude Include="src\ui\TextureCache.h">
       <Filter>Header Files\ui</Filter>
     </ClInclude>
-    <ClInclude Include="ui\UIManager.h">
+    <ClInclude Include="src\ui\UIManager.h">
       <Filter>Header Files\ui</Filter>
+    </ClInclude>
+    <ClInclude Include="vendor\imgui\imconfig.h">
+      <Filter>Header Files\vendor</Filter>
+    </ClInclude>
+    <ClInclude Include="vendor\imgui\imgui.h">
+      <Filter>Header Files\vendor</Filter>
+    </ClInclude>
+    <ClInclude Include="vendor\imgui\imgui_impl_glfw.h">
+      <Filter>Header Files\vendor</Filter>
+    </ClInclude>
+    <ClInclude Include="vendor\imgui\imgui_impl_opengl3.h">
+      <Filter>Header Files\vendor</Filter>
+    </ClInclude>
+    <ClInclude Include="vendor\imgui\imgui_impl_opengl3_loader.h">
+      <Filter>Header Files\vendor</Filter>
+    </ClInclude>
+    <ClInclude Include="vendor\imgui\imgui_internal.h">
+      <Filter>Header Files\vendor</Filter>
+    </ClInclude>
+    <ClInclude Include="vendor\imgui\imstb_rectpack.h">
+      <Filter>Header Files\vendor</Filter>
+    </ClInclude>
+    <ClInclude Include="vendor\imgui\imstb_textedit.h">
+      <Filter>Header Files\vendor</Filter>
+    </ClInclude>
+    <ClInclude Include="vendor\imgui\imstb_truetype.h">
+      <Filter>Header Files\vendor</Filter>
+    </ClInclude>
+    <ClInclude Include="vendor\stb\stb_image.h">
+      <Filter>Header Files\vendor</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>

@@ -1,12 +1,12 @@
 #pragma once
 
-#include "AWindow.h"
+#include "ui/AWindow.h"
 #include <string>
 #include <vector>
 
 class MemoryExplorerWindow : public AWindow {
 public:
-    MemoryExplorerWindow();
+    MemoryExplorerWindow(OSKernelController& controller, UIManager& uiManager);
     void update(float deltaSeconds) override;
     void draw() override;
 

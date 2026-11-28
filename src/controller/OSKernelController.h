@@ -1,7 +1,8 @@
 #pragma once
 
-#include "KernelSnapshots.h"
-#include "../kernel/ConfigHandler.h"
+#include "common/ConfigTypes.h"
+#include "controller/CliCommandParser.h"
+#include "controller/KernelSnapshots.h"
 
 #include <cstdint>
 #include <memory>
@@ -9,19 +10,13 @@
 #include <string>
 #include <vector>
 
-class ProcessManager;
-class Scheduler;
-
-struct CommandExecutionResult {
-    std::vector<std::string> outputLines;
-    bool                     clearTerminal    = false;
-    bool                     exitRequested    = false;
-    std::string              attachedProcessName;
-};
+class KernelContext;
 
 class OSKernelController {
 public:
-    static OSKernelController& getInstance();
+    explicit OSKernelController(std::string configPath = "config.txt",
+                                std::string backingStorePath = "csopesy-backing-store.txt");
+    ~OSKernelController();
 
     OSKernelController(const OSKernelController&) = delete;
     OSKernelController& operator=(const OSKernelController&) = delete;
@@ -34,12 +29,13 @@ public:
     Config      previewConfig() const;
     bool        saveConfigToFile(const Config& cfg, const std::string& path = "");
 
-    bool initializeSystem();
-    bool reinitializeSystem(const Config& newCfg);
-    void shutdownSystem();
-    bool isInitialized() const;
+    bool     initializeSystem();
+    bool     reinitializeSystem(const Config& newCfg);
+    void     shutdownSystem();
+    bool     isInitialized() const;
+    uint64_t kernelEpoch() const;
 
-    // Background Batch Process Generator (scheduler-start / scheduler-stop)
+    // Background Batch Process Generator
     bool startBatchGenerator();
     bool stopBatchGenerator();
     bool isBatchGeneratorRunning() const;
@@ -67,29 +63,23 @@ public:
     MemoryStatsSnapshot          getMemoryStats() const;
     std::vector<FrameSnapshot>   getFrameSnapshots() const;
     std::vector<ProcessSnapshot> getProcessSnapshots() const;
+    SystemFrameSnapshot          captureSystemSnapshot() const;
     ProcessDetailSnapshot        getProcessDetailByName(const std::string& name) const;
     ProcessDetailSnapshot        getProcessDetailByPid(int pid) const;
 
-    // Headless CLI Command Interpreter (100% MO2 command parity)
-    // Pass ioAttachedProcess == "" when at root:\>, or the attached process name when inside `screen`.
+    // Headless CLI Command Interpreter
     CommandExecutionResult executeCliCommand(const std::string& rawCommandLine,
-                                             std::string& ioAttachedProcess);
-
-    // Validation utilities ([64, 65536] power-of-two bytes)
-    static bool     isPowerOfTwo(uint32_t v) noexcept;
-    static bool     isValidProcessMemorySize(uint32_t bytes) noexcept;
-    static uint32_t clampToValidMemorySize(uint32_t bytes) noexcept;
+                                             CliSessionState& ioSession);
 
 private:
-    OSKernelController();
-    ~OSKernelController();
+    bool validateMemoryAllocation(uint32_t memSize, uint32_t maxOverallMem, std::string& outMessage) const;
 
-    void shutdownSystem_nolock();
-
-    mutable std::mutex              ctrlMtx_;
-    std::string                     configPath_  = "config.txt";
-    Config                          activeCfg_{};
-    bool                            initialized_ = false;
-    std::shared_ptr<ProcessManager> pm_;
-    std::shared_ptr<Scheduler>      scheduler_;
+    mutable std::mutex             ctrlMtx_;
+    std::string                    configPath_;
+    std::string                    backingStorePath_;
+    Config                         activeCfg_{};
+    bool                           initialized_ = false;
+    uint64_t                       kernelEpoch_ = 0;
+    std::shared_ptr<KernelContext> kernel_;
+    CliCommandParser               cliParser_;
 };

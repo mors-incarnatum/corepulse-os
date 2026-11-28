@@ -9,7 +9,8 @@
 
 class GlobalClock {
 public:
-    static GlobalClock& getInstance();
+    GlobalClock() = default;
+    ~GlobalClock();
 
     GlobalClock(const GlobalClock&) = delete;
     GlobalClock& operator=(const GlobalClock&) = delete;
@@ -24,9 +25,6 @@ public:
     void setOnTickCallback(std::function<void(uint64_t)> callback);
 
 private:
-    GlobalClock() = default;
-    ~GlobalClock();
-
     void loop();
 
     std::atomic<uint64_t>         cpuTicks_{ 0 };

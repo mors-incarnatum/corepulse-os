@@ -1,12 +1,12 @@
 #pragma once
 
-#include "AWindow.h"
-#include "../controller/KernelSnapshots.h"
+#include "controller/KernelSnapshots.h"
+#include "ui/AWindow.h"
 #include <vector>
 
 class TaskManagerUI : public AWindow {
 public:
-    TaskManagerUI();
+    TaskManagerUI(OSKernelController& controller, UIManager& uiManager);
     void update(float deltaSeconds) override;
     void draw() override;
 
@@ -17,14 +17,14 @@ private:
     void drawRunningTab();
     void drawWaitingReadyTab();
     void drawFinishedTab();
+    void renderProcessTable(const char* tableId,
+                            const std::vector<ProcessSnapshot>& processes,
+                            bool showMemoryErrorDetails);
 
     static ImVec4 getStateColor(ProcessState state) noexcept;
 
-    float                        sampleAccumulator_ = 0.0f;
-    bool                         pauseGraphs_       = false;
-    std::vector<float>           cpuHistory_;
-    std::vector<float>           memoryHistory_;
-    CpuStatsSnapshot             cachedCpu_{};
-    MemoryStatsSnapshot          cachedMem_{};
-    std::vector<ProcessSnapshot> cachedProcesses_;
+    float              sampleAccumulator_ = 0.0f;
+    bool               pauseGraphs_       = false;
+    std::vector<float> cpuHistory_;
+    std::vector<float> memoryHistory_;
 };

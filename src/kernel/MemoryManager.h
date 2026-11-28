@@ -1,12 +1,10 @@
 #pragma once
 
-#include "../controller/KernelSnapshots.h"
+#include "kernel/BackingStoreLogger.h"
 
 #include <atomic>
 #include <cstdint>
 #include <deque>
-#include <list>
-#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -27,6 +25,27 @@ struct PageTableEntry {
     bool present     = false;
 };
 
+struct PageCountInfo {
+    uint32_t residentBytes = 0;
+    uint32_t residentPages = 0;
+    uint32_t totalPages    = 0;
+};
+
+struct MemoryStats {
+    uint32_t totalMemoryBytes     = 0;
+    uint32_t usedMemoryBytes      = 0;
+    uint32_t freeMemoryBytes      = 0;
+    uint32_t activeMemoryBytes    = 0;
+    uint32_t inactiveMemoryBytes  = 0;
+    uint32_t memPerFrame          = 0;
+    uint32_t totalFrames          = 0;
+    uint32_t usedFrames           = 0;
+    float    utilizationPercent   = 0.0f;
+    uint32_t numProcessesInMemory = 0;
+    uint32_t numPagedIn           = 0;
+    uint32_t numPagedOut          = 0;
+};
+
 class MemoryManager {
 public:
     MemoryManager() = default;
@@ -37,7 +56,9 @@ public:
     MemoryManager(MemoryManager&&) = delete;
     MemoryManager& operator=(MemoryManager&&) = delete;
 
-    void initialize(uint32_t maxMem, uint32_t frameSize, const std::string& backingStorePath = "csopesy-backing-store.txt");
+    void initialize(uint32_t maxMem,
+                    uint32_t frameSize,
+                    std::shared_ptr<BackingStoreLogger> logger = nullptr);
 
     // Process virtual memory lifecycle
     bool allocateMemory(const std::shared_ptr<Process>& process, uint32_t size);
@@ -49,7 +70,7 @@ public:
     void     writeMemory(Process& process, uint32_t virtualAddress, uint16_t value);
     uint16_t readMemory(Process& process, uint32_t virtualAddress);
 
-    // Metrics & Snapshots
+    // Metrics & Snapshots (pure kernel structs, no controller coupling)
     uint32_t getTotalMemory() const noexcept { return maxMemory_; }
     uint32_t getMemPerFrame() const noexcept { return memPerFrame_; }
     uint32_t getUsedMemory() const;
@@ -58,42 +79,36 @@ public:
     uint32_t getInactiveMemory() const;
     double   getMemoryUtilization() const;
 
-    uint32_t getNumProcessesInMemory() const;
-    void     getProcessPageCounts(int pid, uint32_t& outResidentBytes, uint32_t& outResidentPages, uint32_t& outTotalPages) const;
-
-    // CPU tick accounting
-    uint64_t getIdleCpuTicks()   const noexcept { return idleCpuTicks_.load(); }
-    uint64_t getActiveCpuTicks() const noexcept { return activeCpuTicks_.load(); }
-    void     incrementIdleTicks(uint64_t ticks) noexcept   { idleCpuTicks_.fetch_add(ticks); }
-    void     incrementActiveTicks(uint64_t ticks) noexcept { activeCpuTicks_.fetch_add(ticks); }
+    uint32_t                              getNumProcessesInMemory() const;
+    PageCountInfo                         getProcessPageCounts(int pid) const;
+    std::unordered_map<int, PageCountInfo> getAllProcessPageCounts() const;
 
     uint32_t getNumPagedIn()  const noexcept { return numPagedIn_.load(); }
     uint32_t getNumPagedOut() const noexcept { return numPagedOut_.load(); }
 
-    MemoryStatsSnapshot        captureStatsSnapshot() const;
-    std::vector<FrameSnapshot> captureFrameSnapshots() const;
+    MemoryStats        captureStats() const;
+    std::vector<Frame> captureFrames() const;
 
 private:
     uint32_t translateByteAddress_nolock(Process& process, uint32_t virtualByteAddress);
     bool     findFreeFrame_nolock(int& outFrameNumber) const;
     void     evictOldestFrame_nolock();
     void     deallocatePid_nolock(int pid);
-    void     appendBackingStoreLog_nolock(const std::string& line);
+    uint32_t countResidentProcesses_nolock() const;
+    void     logPageEvent(const std::string& line) const;
 
     static uint64_t makeBackingKey(int pid, uint32_t pageIdx) noexcept {
         return (static_cast<uint64_t>(static_cast<uint32_t>(pid)) << 32) | static_cast<uint64_t>(pageIdx);
     }
 
-    mutable std::mutex memoryMutex_;
-    uint32_t           maxMemory_   = 0;
-    uint32_t           memPerFrame_ = 0;
-    uint32_t           totalFrames_ = 0;
-    std::string        backingStorePath_ = "csopesy-backing-store.txt";
+    mutable std::mutex                  memoryMutex_;
+    uint32_t                            maxMemory_   = 0;
+    uint32_t                            memPerFrame_ = 0;
+    uint32_t                            totalFrames_ = 0;
+    std::shared_ptr<BackingStoreLogger> logger_;
 
     std::atomic<uint32_t> numPagedIn_{ 0 };
     std::atomic<uint32_t> numPagedOut_{ 0 };
-    std::atomic<uint64_t> idleCpuTicks_{ 0 };
-    std::atomic<uint64_t> activeCpuTicks_{ 0 };
 
     std::vector<Frame>                                   frames_;
     std::unordered_map<int, std::vector<PageTableEntry>> pageTables_;

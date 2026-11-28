@@ -1,16 +1,22 @@
 #ifdef _WIN32
-#pragma comment(linker, "/SUBSYSTEM:windows /ENTRY:mainCRTStartup")
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
 #endif
 
 #include "ui/GUIApplication.h"
-#include "controller/OSKernelController.h"
-#include <iostream>
 
 int main(int argc, char* argv[]) {
     const char* configPath = (argc > 1 && argv[1] != nullptr) ? argv[1] : "config.txt";
-    GUIApplication app;
-    if (!app.initialize(configPath)) {
-        std::cerr << "Failed to initialize GUIApplication.\n";
+    GUIApplication app(configPath);
+    if (!app.initialize()) {
+#ifdef _WIN32
+        MessageBoxA(nullptr, "Failed to initialize CorePulse OS GUIApplication.", "CorePulse OS Error", MB_OK | MB_ICONERROR);
+#endif
         return 1;
     }
     app.run();

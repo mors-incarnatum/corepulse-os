@@ -1,14 +1,11 @@
-#include "ProcessWindow.h"
-#include "UIConfig.h"
-#include "UIManager.h"
-#include "../controller/OSKernelController.h"
+#include "ui/ProcessWindow.h"
+#include "controller/OSKernelController.h"
+#include "ui/UIManager.h"
 
 #include <algorithm>
 #include <cstdio>
 
 namespace {
-const ProcessWindow* gPendingInspectorFocus = nullptr;
-
 ImVec4 getProcessStateBadgeColor(ProcessState state) noexcept {
     switch (state) {
         case ProcessState::NEW:          return ImVec4(0.40f, 0.80f, 1.00f, 1.0f);
@@ -22,8 +19,8 @@ ImVec4 getProcessStateBadgeColor(ProcessState state) noexcept {
 }
 } // namespace
 
-ProcessWindow::ProcessWindow()
-    : AWindow("Process Inspector", WindowLayer::Workspace) {
+ProcessWindow::ProcessWindow(OSKernelController& controller, UIManager& uiManager)
+    : AWindow("Process Inspector", WindowLayer::Workspace, controller, uiManager) {
     std::snprintf(newProcNameBuf_.data(), newProcNameBuf_.size(), "proc1");
     memSizeIndex_ = 2; // 256 B default
 }
@@ -32,7 +29,7 @@ void ProcessWindow::inspectByPid(int pid) {
     selectedPid_ = pid;
     selectedProcessName_.clear();
     focusCreatorTab_ = false;
-    gPendingInspectorFocus = this;
+    pendingSelectInspectorTab_ = true;
     show();
 }
 
@@ -40,13 +37,19 @@ void ProcessWindow::inspectByName(const std::string& processName) {
     selectedProcessName_ = processName;
     selectedPid_ = -1;
     focusCreatorTab_ = false;
-    gPendingInspectorFocus = this;
+    pendingSelectInspectorTab_ = true;
+    show();
+}
+
+void ProcessWindow::openInspectorTab() {
+    focusCreatorTab_ = false;
+    pendingSelectInspectorTab_ = true;
     show();
 }
 
 void ProcessWindow::openCreatorTab() {
     focusCreatorTab_ = true;
-    gPendingInspectorFocus = nullptr;
+    pendingSelectInspectorTab_ = false;
     show();
 }
 
@@ -55,7 +58,7 @@ void ProcessWindow::draw() {
         return;
     }
 
-    ImGui::SetNextWindowSize(UIConfig::scale(ImVec2(760.0f, 540.0f)), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(uiManager_.scale(ImVec2(760.0f, 540.0f)), ImGuiCond_FirstUseEver);
     applyPendingFocus();
 
     ScopedImGuiWindow win(windowName_.c_str(), &isVisible_);
@@ -64,18 +67,16 @@ void ProcessWindow::draw() {
     }
 
     if (ImGui::BeginTabBar("ProcessWindowTabs")) {
-        ImGuiTabItemFlags inspectorFlags = (!focusCreatorTab_ && gPendingInspectorFocus == this)
+        const ImGuiTabItemFlags inspectorFlags = (!focusCreatorTab_ && pendingSelectInspectorTab_)
             ? ImGuiTabItemFlags_SetSelected
             : ImGuiTabItemFlags_None;
         if (ImGui::BeginTabItem("Live Process Inspector (screen -r)", nullptr, inspectorFlags)) {
-            if (gPendingInspectorFocus == this) {
-                gPendingInspectorFocus = nullptr;
-            }
+            pendingSelectInspectorTab_ = false;
             drawInspectorSection();
             ImGui::EndTabItem();
         }
 
-        ImGuiTabItemFlags creatorFlags = focusCreatorTab_ ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
+        const ImGuiTabItemFlags creatorFlags = focusCreatorTab_ ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
         if (ImGui::BeginTabItem("Create Process (screen -s / -c)", nullptr, creatorFlags)) {
             focusCreatorTab_ = false;
             drawCreateProcessSection();
@@ -87,9 +88,7 @@ void ProcessWindow::draw() {
 }
 
 void ProcessWindow::drawInspectorSection() {
-    const float scale = UIConfig::getScaleFactor();
-    auto& ctrl = OSKernelController::getInstance();
-    auto procs = ctrl.getProcessSnapshots();
+    const auto& procs = uiManager_.frameSnapshot().processes;
 
     std::string currentLabel = "Select Process...";
     if (selectedPid_ >= 0) {
@@ -114,8 +113,8 @@ void ProcessWindow::drawInspectorSection() {
 
     if (ImGui::BeginCombo("Target Process", currentLabel.c_str())) {
         for (const auto& p : procs) {
-            std::string label = "PID " + std::to_string(p.pid) + ": " + p.name + " [" + processStateToString(p.state) + "]";
-            bool isSelected = (selectedPid_ == p.pid) || (!selectedProcessName_.empty() && selectedProcessName_ == p.name);
+            const std::string label = "PID " + std::to_string(p.pid) + ": " + p.name + " [" + processStateToString(p.state) + "]";
+            const bool isSelected = (selectedPid_ == p.pid) || (!selectedProcessName_.empty() && selectedProcessName_ == p.name);
             if (ImGui::Selectable(label.c_str(), isSelected)) {
                 selectedPid_ = p.pid;
                 selectedProcessName_ = p.name;
@@ -131,11 +130,11 @@ void ProcessWindow::drawInspectorSection() {
 
     ProcessDetailSnapshot detail;
     if (selectedPid_ >= 0) {
-        detail = ctrl.getProcessDetailByPid(selectedPid_);
+        detail = controller_.getProcessDetailByPid(selectedPid_);
     } else if (!selectedProcessName_.empty()) {
-        detail = ctrl.getProcessDetailByName(selectedProcessName_);
+        detail = controller_.getProcessDetailByName(selectedProcessName_);
     } else if (!procs.empty()) {
-        detail = ctrl.getProcessDetailByPid(procs[0].pid);
+        detail = controller_.getProcessDetailByPid(procs[0].pid);
     }
 
     if (!detail.found) {
@@ -159,7 +158,7 @@ void ProcessWindow::drawInspectorSection() {
 
     if (s.hasMemoryError) {
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.45f, 0.08f, 0.08f, 0.85f));
-        if (ImGui::BeginChild("MemErrorBanner", ImVec2(0.0f, 52.0f * scale), ImGuiChildFlags_Borders)) {
+        if (ImGui::BeginChild("MemErrorBanner", ImVec2(0.0f, uiManager_.scale(52.0f)), ImGuiChildFlags_Borders)) {
             ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.45f, 1.0f), "MEMORY ACCESS VIOLATION DETECTED");
             ImGui::Text("Time: %s | Fault Address: %s", s.memoryErrorTime.c_str(), s.memoryErrorAddress.c_str());
         }
@@ -177,12 +176,13 @@ void ProcessWindow::drawInspectorSection() {
                 s.residentMemoryBytes, s.memorySize, s.residentPages, s.totalPages);
     ImGui::SameLine();
 
-    const bool isAlreadyEnded = (s.state == ProcessState::TERMINATED || s.state == ProcessState::MEMORY_ERROR);
+    const bool isAlreadyEnded = isTerminalProcessState(s.state);
     ImGui::BeginDisabled(isAlreadyEnded);
     if (ImGui::Button("Terminate Process")) {
         std::string termMsg;
-        bool ok = ctrl.terminateProcess(s.pid, termMsg);
-        UIManager::getInstance().pushToast(termMsg.empty() ? (ok ? "Process terminated." : "Failed to terminate.") : termMsg);
+        const bool ok = controller_.terminateProcess(s.pid, termMsg);
+        uiManager_.forceRefreshSnapshot();
+        uiManager_.pushToast(termMsg.empty() ? (ok ? "Process terminated." : "Failed to terminate.") : termMsg);
     }
     ImGui::EndDisabled();
 
@@ -191,9 +191,9 @@ void ProcessWindow::drawInspectorSection() {
     if (ImGui::BeginTable("SymbolTable", 2,
                           ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg |
                           ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp,
-                          ImVec2(0.0f, 130.0f * scale))) {
+                          ImVec2(0.0f, uiManager_.scale(130.0f)))) {
         ImGui::TableSetupColumn("Variable", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthFixed, 110.0f * scale);
+        ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthFixed, uiManager_.scale(110.0f));
         ImGui::TableHeadersRow();
 
         for (const auto& var : detail.variables) {
@@ -223,8 +223,6 @@ void ProcessWindow::drawInspectorSection() {
 }
 
 void ProcessWindow::drawCreateProcessSection() {
-    const float scale = UIConfig::getScaleFactor();
-
     ImGui::TextUnformatted("Create New Process (screen -s / screen -c)");
     ImGui::Separator();
 
@@ -234,13 +232,22 @@ void ProcessWindow::drawCreateProcessSection() {
     static constexpr const char* kMemSizeLabels[] = {
         "64 B", "128 B", "256 B", "512 B", "1 KB", "2 KB", "4 KB", "8 KB", "16 KB", "32 KB", "64 KB"
     };
-    if (memSizeIndex_ < 0 || memSizeIndex_ >= 11) {
-        memSizeIndex_ = 2;
+
+    const uint32_t maxOverall = std::max<uint32_t>(64u, uiManager_.frameSnapshot().activeConfig.maxOverallMem);
+    int validCount = 0;
+    while (validCount < 11 && kMemSizes[validCount] <= maxOverall) {
+        ++validCount;
+    }
+    if (validCount == 0) {
+        validCount = 1;
+    }
+    if (memSizeIndex_ < 0 || memSizeIndex_ >= validCount) {
+        memSizeIndex_ = validCount - 1;
     }
 
     if (ImGui::BeginCombo("Memory Size", kMemSizeLabels[memSizeIndex_])) {
-        for (int i = 0; i < 11; ++i) {
-            bool isSelected = (memSizeIndex_ == i);
+        for (int i = 0; i < validCount; ++i) {
+            const bool isSelected = (memSizeIndex_ == i);
             if (ImGui::Selectable(kMemSizeLabels[i], isSelected)) {
                 memSizeIndex_ = i;
             }
@@ -251,7 +258,7 @@ void ProcessWindow::drawCreateProcessSection() {
         ImGui::EndCombo();
     }
 
-    int mode = useCustomInstructions_ ? 1 : 0;
+    const int mode = useCustomInstructions_ ? 1 : 0;
     if (ImGui::RadioButton("Random Instructions (screen -s)", mode == 0)) {
         useCustomInstructions_ = false;
     }
@@ -285,34 +292,37 @@ void ProcessWindow::drawCreateProcessSection() {
 
         ImGui::TextUnformatted("Custom Instructions (semicolon-separated, 1..50):");
         ImGui::InputTextMultiline("##customInstr", customInstrBuf_.data(), customInstrBuf_.size(),
-                                  ImVec2(-1.0f, 130.0f * scale));
+                                  ImVec2(-1.0f, uiManager_.scale(130.0f)));
     }
 
     ImGui::Spacing();
     if (ImGui::Button("Create & Inspect")) {
-        std::string procName(newProcNameBuf_.data());
-        uint32_t memSize = kMemSizes[memSizeIndex_];
+        const std::string procName(newProcNameBuf_.data());
+        const uint32_t memSize = kMemSizes[memSizeIndex_];
         std::string outMsg;
         bool success = false;
 
         if (useCustomInstructions_) {
-            std::string rawInstr(customInstrBuf_.data());
-            success = OSKernelController::getInstance().createProcessFromRawString(procName, memSize, rawInstr, outMsg);
+            const std::string rawInstr(customInstrBuf_.data());
+            success = controller_.createProcessFromRawString(procName, memSize, rawInstr, outMsg);
         } else {
-            success = OSKernelController::getInstance().createProcess(procName, memSize, outMsg);
+            success = controller_.createProcess(procName, memSize, outMsg);
         }
 
         statusMessage_ = outMsg;
         statusIsError_ = !success;
 
         if (success) {
-            UIManager::getInstance().pushToast("Created process: " + procName);
+            uiManager_.forceRefreshSnapshot();
+            uiManager_.pushToast("Created process: " + procName);
             inspectByName(procName);
         }
     }
 
     if (!statusMessage_.empty()) {
-        ImVec4 msgCol = statusIsError_ ? ImVec4(0.95f, 0.30f, 0.30f, 1.0f) : ImVec4(0.30f, 0.90f, 0.35f, 1.0f);
+        const ImVec4 msgCol = statusIsError_
+            ? ImVec4(0.95f, 0.30f, 0.30f, 1.0f)
+            : ImVec4(0.30f, 0.90f, 0.35f, 1.0f);
         ImGui::TextColored(msgCol, "%s", statusMessage_.c_str());
     }
 }

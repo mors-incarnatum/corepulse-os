@@ -1,73 +1,55 @@
-#include "ConfigHandler.h"
+#include "kernel/ConfigLoader.h"
+#include "common/StringUtils.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cstdint>
 #include <fstream>
 #include <limits>
 #include <sstream>
 
-ConfigHandler& ConfigHandler::getInstance() {
-    static ConfigHandler instance;
-    return instance;
-}
-
-bool ConfigHandler::load(const std::string& path) {
-    std::lock_guard<std::mutex> lock(mtx_);
+bool ConfigLoader::load(const std::string& path, Config& outCfg) {
     Config temp{};
     std::ifstream file(path);
     if (!file.is_open()) {
-        cfg_ = sanitize(temp);
+        outCfg = sanitize(temp);
         return false;
     }
 
     std::string line;
     while (std::getline(file, line)) {
-        // Strip trailing \r if present
         if (!line.empty() && line.back() == '\r') {
             line.pop_back();
         }
 
-        // Skip empty lines or comments
-        size_t start = 0;
-        while (start < line.size() && std::isspace(static_cast<unsigned char>(line[start]))) {
-            start++;
-        }
-        if (start >= line.size() || line[start] == '#') {
+        const std::string trimmed = StringUtils::trim(line);
+        if (trimmed.empty() || trimmed.front() == '#') {
             continue;
         }
 
-        std::istringstream iss(line);
+        std::istringstream iss(trimmed);
         std::string key;
         if (!(iss >> key)) {
             continue;
         }
 
-        // Lowercase key
-        for (char& c : key) {
-            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        }
+        key = StringUtils::toLowerCopy(key);
 
         if (key == "scheduler") {
             std::string val;
             if (iss >> val) {
-                // Strip quotes if any
                 if (!val.empty() && val.front() == '"') {
                     val.erase(0, 1);
                 }
                 if (!val.empty() && val.back() == '"') {
                     val.pop_back();
                 }
-                for (char& c : val) {
-                    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-                }
-                temp.scheduler = val;
+                temp.scheduler = StringUtils::toLowerCopy(val);
             }
         } else {
             int64_t val64 = 0;
             if (iss >> val64) {
                 val64 = std::clamp<int64_t>(val64, 0, static_cast<int64_t>(std::numeric_limits<uint32_t>::max()));
-                uint32_t uval = static_cast<uint32_t>(val64);
+                const uint32_t uval = static_cast<uint32_t>(val64);
 
                 if (key == "num-cpu") {
                     temp.numCpu = uval;
@@ -94,12 +76,12 @@ bool ConfigHandler::load(const std::string& path) {
         }
     }
 
-    cfg_ = sanitize(temp);
+    outCfg = sanitize(temp);
     return true;
 }
 
-bool ConfigHandler::save(const Config& cfg, const std::string& path) {
-    Config clean = sanitize(cfg);
+bool ConfigLoader::save(const Config& cfg, const std::string& path) {
+    const Config clean = sanitize(cfg);
     std::ofstream file(path, std::ios::trunc);
     if (!file.is_open()) {
         return false;
@@ -118,97 +100,9 @@ bool ConfigHandler::save(const Config& cfg, const std::string& path) {
     file << "max-mem-per-proc " << clean.maxMemPerProc << "\n";
 
     file.flush();
-    if (!file.good()) {
-        return false;
-    }
-
-    std::lock_guard<std::mutex> lock(mtx_);
-    cfg_ = clean;
-    return true;
+    return file.good();
 }
 
-void ConfigHandler::setConfig(const Config& cfg) {
-    std::lock_guard<std::mutex> lock(mtx_);
-    cfg_ = sanitize(cfg);
-}
-
-Config ConfigHandler::getConfig() const {
-    std::lock_guard<std::mutex> lock(mtx_);
-    return cfg_;
-}
-
-uint32_t ConfigHandler::nearestPowerOfTwo(uint32_t v, uint32_t minVal, uint32_t maxVal) noexcept {
-    if (minVal > maxVal) {
-        maxVal = minVal;
-    }
-    uint32_t clamped = std::clamp(v, minVal, maxVal);
-
-    if (clamped == 0) {
-        return minVal;
-    }
-
-    uint32_t l = 1;
-    while (l <= clamped && l != 0) {
-        uint32_t next = l << 1;
-        if (next == 0 || next > clamped) {
-            break;
-        }
-        l = next;
-    }
-    uint32_t low = l;
-    
-    uint32_t high = low;
-    if (low == clamped) {
-        high = low;
-    } else {
-        if (low <= 0x40000000u) {
-            high = low << 1;
-        } else {
-            high = low;
-        }
-    }
-
-    bool lowValid = (low >= minVal && low <= maxVal);
-    bool highValid = (high >= minVal && high <= maxVal);
-
-    if (lowValid && highValid) {
-        if (low == high) {
-            return low;
-        }
-        if ((high - clamped) <= (clamped - low)) {
-            return high;
-        } else {
-            return low;
-        }
-    } else if (highValid) {
-        return high;
-    } else if (lowValid) {
-        return low;
-    } else {
-        return clamped;
-    }
-}
-
-Config ConfigHandler::sanitize(Config cfg) {
-    cfg.numCpu = std::clamp(cfg.numCpu, 1u, 128u);
-
-    std::erase(cfg.scheduler, '"');
-    for (char& c : cfg.scheduler) {
-        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    }
-    if (cfg.scheduler != "fcfs" && cfg.scheduler != "rr") {
-        cfg.scheduler = "rr";
-    }
-
-    cfg.quantumCycles = std::max(1u, cfg.quantumCycles);
-    cfg.batchProcessFreq = std::max(1u, cfg.batchProcessFreq);
-    cfg.minIns = std::max(1u, cfg.minIns);
-    cfg.maxIns = std::max(cfg.minIns, cfg.maxIns);
-
-    cfg.maxOverallMem = nearestPowerOfTwo(cfg.maxOverallMem, 64u, 65536u);
-    cfg.memPerFrame = nearestPowerOfTwo(cfg.memPerFrame, 16u, cfg.maxOverallMem);
-    cfg.minMemPerProc = nearestPowerOfTwo(cfg.minMemPerProc, 64u, 65536u);
-    cfg.maxMemPerProc = nearestPowerOfTwo(std::max(cfg.minMemPerProc, cfg.maxMemPerProc), cfg.minMemPerProc, 65536u);
-
-    return cfg;
+Config ConfigLoader::sanitize(Config cfg) {
+    return ConfigTypes::sanitize(std::move(cfg));
 }

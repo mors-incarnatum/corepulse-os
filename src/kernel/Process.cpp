@@ -1,4 +1,4 @@
-#include "Process.h"
+#include "kernel/Process.h"
 
 Process::Process(int pid, const std::string& name) : pcb_(pid, name) {}
 
@@ -31,6 +31,11 @@ ProcessState Process::state() const {
     return pcb_.state();
 }
 
+bool Process::isTerminatedOrFaulted() const {
+    std::lock_guard<std::mutex> lock(mtx_);
+    return isTerminalProcessState(pcb_.state());
+}
+
 void Process::setState(ProcessState s) {
     std::lock_guard<std::mutex> lock(mtx_);
     pcb_.setState(s);
@@ -38,7 +43,9 @@ void Process::setState(ProcessState s) {
 
 void Process::forceTerminate(const std::string& reason) {
     std::lock_guard<std::mutex> lock(mtx_);
-    pcb_.setState(ProcessState::TERMINATED);
+    if (pcb_.state() != ProcessState::MEMORY_ERROR) {
+        pcb_.setState(ProcessState::TERMINATED);
+    }
     pcb_.setCoreId(-1);
     if (pcb_.finishedTime().empty()) {
         pcb_.setFinishedTime();
@@ -55,12 +62,12 @@ int Process::currentLine() const {
 
 int Process::totalLines() const {
     std::lock_guard<std::mutex> lock(mtx_);
-    return static_cast<int>(instructions_.size());
+    return pcb_.totalLines();
 }
 
 bool Process::isFinished() const {
     std::lock_guard<std::mutex> lock(mtx_);
-    return pcb_.currentLine() >= static_cast<int>(instructions_.size());
+    return pcb_.currentLine() >= pcb_.totalLines();
 }
 
 void Process::advanceLine() {
@@ -152,17 +159,24 @@ void Process::recordMemoryViolation(const std::string& hexAddr, const std::strin
 void Process::addInstruction(std::shared_ptr<ICommand> cmd) {
     std::lock_guard<std::mutex> lock(mtx_);
     if (cmd) {
-        instructions_.push_back(cmd);
+        instructions_.push_back(std::move(cmd));
+        pcb_.setTotalLines(static_cast<int>(instructions_.size()));
     }
 }
 
 std::shared_ptr<ICommand> Process::currentInstruction() const {
     std::lock_guard<std::mutex> lock(mtx_);
-    int idx = pcb_.currentLine();
+    const int idx = pcb_.currentLine();
     if (idx < 0 || idx >= static_cast<int>(instructions_.size())) {
         return nullptr;
     }
     return instructions_[idx];
+}
+
+void Process::releaseInstructions() {
+    std::lock_guard<std::mutex> lock(mtx_);
+    instructions_.clear();
+    instructions_.shrink_to_fit();
 }
 
 void Process::appendOutput(const std::string& text) {
@@ -172,27 +186,25 @@ void Process::appendOutput(const std::string& text) {
 
 std::vector<std::string> Process::outputLog() const {
     std::lock_guard<std::mutex> lock(mtx_);
-    return pcb_.outputLog();
+    return pcb_.outputLogCopy();
 }
 
-ProcessSnapshot Process::captureSnapshot(uint32_t residentBytes, uint32_t residentPages, uint32_t totalPages) const {
+ProcessStateSnapshot Process::captureStateSnapshot() const {
     std::lock_guard<std::mutex> lock(mtx_);
-    ProcessSnapshot snap;
-    snap.pid                 = pcb_.pid();
-    snap.name                = pcb_.name();
-    snap.state               = pcb_.state();
-    snap.coreId              = pcb_.coreId();
-    snap.currentLine         = pcb_.currentLine();
-    snap.totalLines          = static_cast<int>(instructions_.size());
-    snap.memorySize          = pcb_.memorySize();
-    snap.residentMemoryBytes = residentBytes;
-    snap.residentPages       = residentPages;
-    snap.totalPages          = totalPages;
-    snap.wakeUpTick          = pcb_.wakeUpTick();
-    snap.creationTime        = pcb_.creationTime();
-    snap.finishedTime        = pcb_.finishedTime();
-    snap.hasMemoryError      = pcb_.hasMemoryError();
-    snap.memoryErrorTime     = pcb_.memoryErrorTime();
-    snap.memoryErrorAddress  = pcb_.memoryErrorAddress();
+    ProcessStateSnapshot snap;
+    snap.pid                = pcb_.pid();
+    snap.name               = pcb_.name();
+    snap.state              = pcb_.state();
+    snap.coreId             = pcb_.coreId();
+    snap.currentLine        = pcb_.currentLine();
+    snap.totalLines         = pcb_.totalLines();
+    snap.memorySize         = pcb_.memorySize();
+    snap.inMemory           = pcb_.isInMemory();
+    snap.wakeUpTick         = pcb_.wakeUpTick();
+    snap.creationTime       = pcb_.creationTime();
+    snap.finishedTime       = pcb_.finishedTime();
+    snap.hasMemoryError     = pcb_.hasMemoryError();
+    snap.memoryErrorTime    = pcb_.memoryErrorTime();
+    snap.memoryErrorAddress = pcb_.memoryErrorAddress();
     return snap;
 }

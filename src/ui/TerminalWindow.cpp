@@ -1,16 +1,20 @@
-#include "TerminalWindow.h"
-#include "UIConfig.h"
-#include "UIManager.h"
-#include "../controller/OSKernelController.h"
+#include "ui/TerminalWindow.h"
+#include "common/StringUtils.h"
+#include "controller/OSKernelController.h"
+#include "ui/UIManager.h"
 
-#include <algorithm>
-#include <cctype>
+TerminalWindow::TerminalWindow(OSKernelController& controller, UIManager& uiManager)
+    : AWindow("Command Prompt", WindowLayer::Workspace, controller, uiManager) {
+    appendHistoryLine("CSOPESY OS Emulator Terminal");
+    appendHistoryLine("Type 'initialize', 'help', or use the quick toolbar above.");
+    appendHistoryLine("");
+}
 
-TerminalWindow::TerminalWindow()
-    : AWindow("Command Prompt", WindowLayer::Workspace) {
-    historyLines_.push_back("CSOPESY OS Emulator Terminal");
-    historyLines_.push_back("Type 'initialize', 'help', or use the quick toolbar above.");
-    historyLines_.push_back("");
+void TerminalWindow::appendHistoryLine(std::string line) {
+    if (historyLines_.size() >= MAX_HISTORY_LINES) {
+        historyLines_.pop_front();
+    }
+    historyLines_.push_back(std::move(line));
 }
 
 void TerminalWindow::draw() {
@@ -18,7 +22,16 @@ void TerminalWindow::draw() {
         return;
     }
 
-    ImGui::SetNextWindowSize(UIConfig::scale(ImVec2(760.0f, 480.0f)), ImGuiCond_FirstUseEver);
+    const auto& snap = uiManager_.frameSnapshot();
+    if (!session_.attachedProcess.empty() &&
+        (!snap.initialized || session_.attachedEpoch != snap.kernelEpoch)) {
+        session_.attachedProcess.clear();
+        session_.attachedEpoch = 0;
+        appendHistoryLine("[Session] Detached because kernel was re-initialized or shut down.");
+        scrollToBottom_ = true;
+    }
+
+    ImGui::SetNextWindowSize(uiManager_.scale(ImVec2(760.0f, 480.0f)), ImGuiCond_FirstUseEver);
     applyPendingFocus();
 
     ScopedImGuiWindow win(windowName_.c_str(), &isVisible_);
@@ -26,43 +39,26 @@ void TerminalWindow::draw() {
         return;
     }
 
-    // Quick-command toolbar row
-    if (ImGui::SmallButton("initialize")) {
-        submitCommand("initialize");
-    }
+    if (ImGui::SmallButton("initialize"))      submitCommand("initialize");
     ImGui::SameLine();
-    if (ImGui::SmallButton("screen -ls")) {
-        submitCommand("screen -ls");
-    }
+    if (ImGui::SmallButton("screen -ls"))      submitCommand("screen -ls");
     ImGui::SameLine();
-    if (ImGui::SmallButton("process-smi")) {
-        submitCommand("process-smi");
-    }
+    if (ImGui::SmallButton("process-smi"))     submitCommand("process-smi");
     ImGui::SameLine();
-    if (ImGui::SmallButton("vmstat")) {
-        submitCommand("vmstat");
-    }
+    if (ImGui::SmallButton("vmstat"))          submitCommand("vmstat");
     ImGui::SameLine();
-    if (ImGui::SmallButton("scheduler-start")) {
-        submitCommand("scheduler-start");
-    }
+    if (ImGui::SmallButton("scheduler-start")) submitCommand("scheduler-start");
     ImGui::SameLine();
-    if (ImGui::SmallButton("scheduler-stop")) {
-        submitCommand("scheduler-stop");
-    }
+    if (ImGui::SmallButton("scheduler-stop"))  submitCommand("scheduler-stop");
     ImGui::SameLine();
-    if (ImGui::SmallButton("report-util")) {
-        submitCommand("report-util");
-    }
+    if (ImGui::SmallButton("report-util"))     submitCommand("report-util");
     ImGui::SameLine();
-    if (ImGui::SmallButton("Clear")) {
-        historyLines_.clear();
-    }
+    if (ImGui::SmallButton("Clear"))           historyLines_.clear();
 
-    if (!attachedProcess_.empty()) {
+    if (!session_.attachedProcess.empty()) {
         ImGui::SameLine();
         if (ImGui::SmallButton("Open GUI Inspector")) {
-            UIManager::getInstance().openProcessInspector(attachedProcess_);
+            uiManager_.openProcessInspector(session_.attachedProcess);
         }
         ImGui::SameLine();
         if (ImGui::SmallButton("Detach (exit)")) {
@@ -72,19 +68,17 @@ void TerminalWindow::draw() {
 
     ImGui::Separator();
 
-    // Scrollable terminal history child region
-    float footerHeight = ImGui::GetStyle().ItemSpacing.y + ImGui::GetFrameHeightWithSpacing();
-    if (ImGui::BeginChild("TerminalScrollRegion", ImVec2(0.0f, -footerHeight), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar)) {
+    const float footerHeight = ImGui::GetStyle().ItemSpacing.y + ImGui::GetFrameHeightWithSpacing();
+    if (ImGui::BeginChild("TerminalScrollRegion", ImVec2(0.0f, -footerHeight),
+                          ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar)) {
         for (const auto& line : historyLines_) {
-            // Color coding
             if (line.rfind("root:\\>", 0) == 0 || line.rfind("proc:", 0) == 0) {
-                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.40f, 0.90f, 0.60f, 1.0f)); // Bright green/cyan
+                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.40f, 0.90f, 0.60f, 1.0f));
                 ImGui::TextUnformatted(line.c_str());
                 ImGui::PopStyleColor();
             } else {
-                // Check for error/violation keywords
                 bool isError = false;
-                const char* errKeywords[] = {
+                static constexpr const char* errKeywords[] = {
                     "Error", "error", "ERROR", "MEMORY_ERROR",
                     "violation", "Violation", "Invalid", "not found", "Failed"
                 };
@@ -96,11 +90,11 @@ void TerminalWindow::draw() {
                 }
 
                 if (isError) {
-                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.35f, 0.35f, 1.0f)); // Red
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.35f, 0.35f, 1.0f));
                     ImGui::TextUnformatted(line.c_str());
                     ImGui::PopStyleColor();
                 } else {
-                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.90f, 0.90f, 0.90f, 1.0f)); // Light gray/white
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.90f, 0.90f, 0.90f, 1.0f));
                     ImGui::TextUnformatted(line.c_str());
                     ImGui::PopStyleColor();
                 }
@@ -116,8 +110,9 @@ void TerminalWindow::draw() {
 
     ImGui::Separator();
 
-    // Prompt prefix label + InputText
-    std::string promptStr = attachedProcess_.empty() ? "root:\\> " : ("proc:" + attachedProcess_ + "\\> ");
+    const std::string promptStr = session_.attachedProcess.empty()
+        ? "root:\\> "
+        : ("proc:" + session_.attachedProcess + "\\> ");
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(promptStr.c_str());
     ImGui::SameLine();
@@ -130,8 +125,9 @@ void TerminalWindow::draw() {
         reclaimInputFocus_ = false;
     }
 
-    if (ImGui::InputText("##TerminalInput", inputBuf_.data(), inputBuf_.size(), flags, &TerminalWindow::textEditCallbackStub, this)) {
-        std::string cmd(inputBuf_.data());
+    if (ImGui::InputText("##TerminalInput", inputBuf_.data(), inputBuf_.size(), flags,
+                         &TerminalWindow::textEditCallbackStub, this)) {
+        const std::string cmd(inputBuf_.data());
         inputBuf_[0] = '\0';
         submitCommand(cmd);
         reclaimInputFocus_ = true;
@@ -152,11 +148,11 @@ int TerminalWindow::handleTextEditCallback(ImGuiInputTextCallbackData* data) {
                     historyPos_ = static_cast<int>(commandHistory_.size()) - 1;
                 }
             } else if (historyPos_ > 0) {
-                historyPos_--;
+                --historyPos_;
             }
         } else if (data->EventKey == ImGuiKey_DownArrow) {
             if (historyPos_ != -1) {
-                historyPos_++;
+                ++historyPos_;
                 if (historyPos_ >= static_cast<int>(commandHistory_.size())) {
                     historyPos_ = -1;
                 }
@@ -174,18 +170,12 @@ int TerminalWindow::handleTextEditCallback(ImGuiInputTextCallbackData* data) {
 }
 
 void TerminalWindow::submitCommand(const std::string& cmdLine) {
-    // Trim leading/trailing whitespace
-    auto startIt = std::find_if(cmdLine.begin(), cmdLine.end(), [](unsigned char ch) {
-        return !std::isspace(ch);
-    });
-    auto endIt = std::find_if(cmdLine.rbegin(), cmdLine.rend(), [](unsigned char ch) {
-        return !std::isspace(ch);
-    }).base();
+    const std::string trimmed = StringUtils::trim(cmdLine);
 
-    std::string trimmed = (startIt < endIt) ? std::string(startIt, endIt) : std::string();
-
-    std::string promptPrefix = attachedProcess_.empty() ? "root:\\> " : ("proc:" + attachedProcess_ + "\\> ");
-    historyLines_.push_back(promptPrefix + trimmed);
+    const std::string promptPrefix = session_.attachedProcess.empty()
+        ? "root:\\> "
+        : ("proc:" + session_.attachedProcess + "\\> ");
+    appendHistoryLine(promptPrefix + trimmed);
 
     if (!trimmed.empty()) {
         if (commandHistory_.empty() || commandHistory_.back() != trimmed) {
@@ -194,14 +184,15 @@ void TerminalWindow::submitCommand(const std::string& cmdLine) {
     }
     historyPos_ = -1;
 
-    CommandExecutionResult res = OSKernelController::getInstance().executeCliCommand(trimmed, attachedProcess_);
+    const CommandExecutionResult res = controller_.executeCliCommand(trimmed, session_);
+    uiManager_.forceRefreshSnapshot();
 
     if (res.clearTerminal) {
         historyLines_.clear();
     }
 
     for (const auto& line : res.outputLines) {
-        historyLines_.push_back(line);
+        appendHistoryLine(line);
     }
 
     if (res.exitRequested) {

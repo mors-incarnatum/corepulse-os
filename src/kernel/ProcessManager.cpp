@@ -1,10 +1,7 @@
-#include "ProcessManager.h"
-#include "CommandGenerator.h"
-#include "GlobalClock.h"
-#include "Scheduler.h"
+#include "kernel/ProcessManager.h"
+#include "kernel/CommandGenerator.h"
 
 #include <algorithm>
-#include <chrono>
 #include <iomanip>
 #include <limits>
 #include <random>
@@ -16,7 +13,15 @@ static std::mt19937& getLocalRng() {
     return gen;
 }
 
-ProcessManager::ProcessManager(const Config& cfg) : cfg_(cfg) {}
+ProcessManager::ProcessManager(const Config& cfg,
+                               std::shared_ptr<GlobalClock> clock,
+                               std::shared_ptr<MemoryManager> memoryManager,
+                               EnqueueCallback onEnqueue)
+    : cfg_(cfg),
+      clock_(std::move(clock)),
+      memoryManager_(std::move(memoryManager)),
+      onEnqueue_(std::move(onEnqueue)) {
+}
 
 ProcessManager::~ProcessManager() {
     stopGenerator();
@@ -31,23 +36,20 @@ std::shared_ptr<Process> ProcessManager::createProcess(const std::string& name, 
 }
 
 std::shared_ptr<Process> ProcessManager::createProcess(const std::string& name, int numInstructions, uint32_t memSize) {
-    std::shared_ptr<Scheduler> sched;
     {
         std::lock_guard<std::mutex> lock(mtx_);
         auto existing = processes_.find(name);
         if (existing != processes_.end()) {
             return existing->second;
         }
-        sched = scheduler_.lock();
     }
 
-    int pid = nextPid();
+    const int pid = nextPid();
     auto proc = std::make_shared<Process>(pid, name);
     proc->setMemorySize(memSize);
     proc->setState(ProcessState::NEW);
 
-    std::shared_ptr<MemoryManager> memMgr = sched ? sched->getMemoryManager() : nullptr;
-    CommandGenerator::populateInstructions(proc, numInstructions, memMgr);
+    CommandGenerator::populateInstructions(proc, numInstructions, memoryManager_, clock_);
 
     std::lock_guard<std::mutex> lock(mtx_);
     auto it = processes_.find(name);
@@ -60,29 +62,32 @@ std::shared_ptr<Process> ProcessManager::createProcess(const std::string& name, 
 
 std::shared_ptr<Process> ProcessManager::createProcessWithInstructions(const std::string& name,
                                                                        uint32_t memSize,
-                                                                       const std::vector<std::string>& instructions) {
-    std::shared_ptr<Scheduler> sched;
+                                                                       const std::vector<std::string>& instructions,
+                                                                       std::string& outError) {
+    outError.clear();
     {
         std::lock_guard<std::mutex> lock(mtx_);
         auto existing = processes_.find(name);
         if (existing != processes_.end()) {
-            return existing->second;
+            outError = "Process " + name + " already exists.";
+            return nullptr;
         }
-        sched = scheduler_.lock();
     }
 
-    int pid = nextPid();
+    const int pid = nextPid();
     auto proc = std::make_shared<Process>(pid, name);
     proc->setMemorySize(memSize);
     proc->setState(ProcessState::NEW);
 
-    std::shared_ptr<MemoryManager> memMgr = sched ? sched->getMemoryManager() : nullptr;
-    CommandGenerator::populateFromStrings(proc, instructions, memMgr);
+    if (!CommandGenerator::populateFromStrings(proc, instructions, memoryManager_, clock_, outError)) {
+        return nullptr;
+    }
 
     std::lock_guard<std::mutex> lock(mtx_);
     auto it = processes_.find(name);
     if (it != processes_.end()) {
-        return it->second;
+        outError = "Process " + name + " already exists.";
+        return nullptr;
     }
     processes_[name] = proc;
     return proc;
@@ -118,11 +123,6 @@ int ProcessManager::nextPid() noexcept {
     return pidCounter_.fetch_add(1) + 1;
 }
 
-void ProcessManager::setScheduler(std::shared_ptr<Scheduler> scheduler) {
-    std::lock_guard<std::mutex> lock(mtx_);
-    scheduler_ = std::move(scheduler);
-}
-
 bool ProcessManager::startGenerator() {
     if (running_.exchange(true)) return false;
     workerThread_ = std::thread(&ProcessManager::generatorLoop, this);
@@ -137,22 +137,13 @@ bool ProcessManager::stopGenerator() {
     return true;
 }
 
-void ProcessManager::populateInstructions(std::shared_ptr<Process>& proc, int count) {
-    std::shared_ptr<Scheduler> sched;
-    {
-        std::lock_guard<std::mutex> lock(mtx_);
-        sched = scheduler_.lock();
-    }
-    std::shared_ptr<MemoryManager> memMgr = sched ? sched->getMemoryManager() : nullptr;
-    CommandGenerator::populateInstructions(proc, count, memMgr);
-}
-
 void ProcessManager::generatorLoop() {
     while (running_.load()) {
-        GlobalClock::getInstance().delayTicks(std::max<uint32_t>(1, cfg_.batchProcessFreq));
+        if (clock_) {
+            clock_->delayTicks(std::max<uint32_t>(1, cfg_.batchProcessFreq));
+        }
         if (!running_.load()) break;
 
-        // Collect powers of 2 between minMemPerProc and maxMemPerProc
         const uint32_t minMem = std::min(cfg_.minMemPerProc, cfg_.maxMemPerProc);
         const uint32_t maxMem = std::max(cfg_.minMemPerProc, cfg_.maxMemPerProc);
         std::vector<uint32_t> memSizes;
@@ -166,12 +157,13 @@ void ProcessManager::generatorLoop() {
             p <<= 1;
         }
         if (memSizes.empty()) {
-            memSizes.push_back(ConfigHandler::nearestPowerOfTwo(minMem > 0 ? minMem : 64, minMem > 0 ? minMem : 64, maxMem > 0 ? maxMem : 64));
+            memSizes.push_back(ConfigTypes::nearestPowerOfTwo(
+                minMem > 0 ? minMem : 64u, minMem > 0 ? minMem : 64u, maxMem > 0 ? maxMem : 64u));
         }
 
         auto& gen = getLocalRng();
         std::uniform_int_distribution<size_t> indexDist(0, memSizes.size() - 1);
-        uint32_t memSize = memSizes[indexDist(gen)];
+        const uint32_t memSize = memSizes[indexDist(gen)];
 
         std::string procName;
         {
@@ -182,22 +174,15 @@ void ProcessManager::generatorLoop() {
                 oss << "p" << std::setw(2) << std::setfill('0') << batchNameCounter_;
                 std::string candidate = oss.str();
                 if (processes_.find(candidate) == processes_.end()) {
-                    procName = candidate;
+                    procName = std::move(candidate);
                     break;
                 }
             }
         }
 
         auto proc = createProcess(procName, memSize);
-        if (proc) {
-            std::shared_ptr<Scheduler> sched;
-            {
-                std::lock_guard<std::mutex> lock(mtx_);
-                sched = scheduler_.lock();
-            }
-            if (sched) {
-                sched->enqueueProcess(proc);
-            }
+        if (proc && onEnqueue_) {
+            onEnqueue_(std::move(proc));
         }
     }
 }
